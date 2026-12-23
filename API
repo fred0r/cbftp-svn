@@ -178,7 +178,7 @@ The following fields are available in site responses:
                                   Values: true/false
                                   Modifiable via PATCH /sites/SITE1
   
-  tls_fingerprint_auto_retry    - Auto-accept new fingerprint and retry API
+  tls_fingerprint_auto_retry    - Auto-accept a new fingerprint and continue API
                                   operations on fingerprint change
                                   Default: false
                                   Values: true/false
@@ -219,9 +219,9 @@ When a site's SSL certificate changes during an API operation:
      }
    
    If tls_fingerprint_auto_retry=true:
-     The new fingerprint is accepted and the operation is retried
-     automatically. If the retry also fails, the failure is reported
-     with info_code TLS_FINGERPRINT_CHANGED_RETRYING.
+     The new fingerprint is accepted, saved, and the operation continues
+     automatically without user interaction. If the operation subsequently
+     fails, the failure is reported normally.
 
 2. API operations with tls_fingerprint_verification=false:
    The new fingerprint is accepted silently, a warning is logged,

@@ -410,8 +410,8 @@ Field summary:
   verified on all subsequent connections. Disabling reduces security but allows
   connecting when the certificate has changed and you trust the new one.
 - TLS fingerprint: auto-accept on change - When enabled, changed certificate
-  fingerprints are automatically accepted. The operation is retried immediately
-  without user interaction. Only applies to API operations.
+  fingerprints are automatically accepted and API operations continue without
+  user interaction. Only applies to API operations, not terminal UI.
 - TLS fingerprint: <value> - The current stored SHA-256 fingerprint of the
   site's TLS certificate (read-only). Set automatically on first connection.
 - TLS certificate: require valid CA - When enabled, cbftp validates the

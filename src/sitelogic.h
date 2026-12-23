@@ -246,6 +246,7 @@ void updateName();
   void fingerprintPrompt(int connid, const std::string& sitename, const std::string& oldfp, const std::string& newfp);
   void fingerprintChangedError(int connid, const std::string& sitename, const std::string& oldfp, const std::string& newfp);
   void resumeWithFingerprintDecision(int connid, bool accept, bool disable_verification);
+  void cancelPendingTLSInteraction(int connid);
   bool hasFingerprintError(int requestid) const;
   std::string getFingerprintErrorOld(int requestid) const;
   std::string getFingerprintErrorNew(int requestid) const;

@@ -385,30 +385,19 @@ std::string proxyTypeToString(int type) {
 
 nlohmann::json createFingerprintChangedError(const std::string& sitename,
                                               const std::string& oldfp,
-                                              const std::string& newfp,
-                                              bool willRetry) {
+                                              const std::string& newfp) {
   nlohmann::json response;
-  
-  if (willRetry) {
-    response["status"] = "ok";
-    response["info"] = "tls_fingerprint_changed_retrying";
-    response["info_code"] = "TLS_FINGERPRINT_CHANGED_RETRYING";
-    response["message"] = "TLS certificate fingerprint changed. Accepted and retrying.";
-  } else {
-    response["status"] = "error";
-    response["error"] = "tls_fingerprint_changed";
-    response["error_code"] = "TLS_FINGERPRINT_CHANGED";
-    response["message"] = "TLS certificate fingerprint changed. Operation aborted. Accept the new fingerprint or disable verification and retry.";
-  }
-  
+  response["status"] = "error";
+  response["error"] = "tls_fingerprint_changed";
+  response["error_code"] = "TLS_FINGERPRINT_CHANGED";
+  response["message"] = "TLS certificate fingerprint changed. Operation aborted. Accept the new fingerprint or disable verification and retry.";
   response["site"] = sitename;
   response["verification_enabled"] = true;
   response["old_fingerprint"] = oldfp;
   response["new_fingerprint"] = newfp;
-  response["auto_accepted"] = willRetry;
-  response["auto_retry_enabled"] = willRetry;
-  response["retry_recommended"] = !willRetry;
-  
+  response["auto_accepted"] = false;
+  response["auto_retry_enabled"] = false;
+  response["retry_recommended"] = true;
   return response;
 }
 
@@ -2319,13 +2308,7 @@ bool RestApi::requestReady(void* service, int servicerequestid) {
           std::string oldfp = sl->getFingerprintErrorOld(servicerequestid);
           std::string newfp = sl->getFingerprintErrorNew(servicerequestid);
           std::shared_ptr<Site> site = sl->getSite();
-          nlohmann::json response;
-          if (site && site->getTLSFingerprintAutoRetry()) {
-            response = createFingerprintChangedError(site->getName(), oldfp, newfp, true);
-          }
-          else {
-            response = createFingerprintChangedError(site->getName(), oldfp, newfp, false);
-          }
+          nlohmann::json response = createFingerprintChangedError(site ? site->getName() : "", oldfp, newfp);
           request->failures.emplace_back(service, response.dump());
         }
         else if (sl->hasExpiredCertError(servicerequestid)) {
@@ -2359,13 +2342,7 @@ bool RestApi::requestReady(void* service, int servicerequestid) {
           std::string oldfp = sl->getFingerprintErrorOld(servicerequestid);
           std::string newfp = sl->getFingerprintErrorNew(servicerequestid);
           std::shared_ptr<Site> site = sl->getSite();
-          nlohmann::json j;
-          if (site && site->getTLSFingerprintAutoRetry()) {
-            j = createFingerprintChangedError(site->getName(), oldfp, newfp, true);
-          }
-          else {
-            j = createFingerprintChangedError(site->getName(), oldfp, newfp, false);
-          }
+          nlohmann::json j = createFingerprintChangedError(site ? site->getName() : "", oldfp, newfp);
           response = http::Response(200);
           std::string jsondump = j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
           response.setBody(std::vector<char>(jsondump.begin(), jsondump.end()));
@@ -2428,13 +2405,7 @@ bool RestApi::requestReady(void* service, int servicerequestid) {
           std::string oldfp = sl->getFingerprintErrorOld(servicerequestid);
           std::string newfp = sl->getFingerprintErrorNew(servicerequestid);
           std::shared_ptr<Site> site = sl->getSite();
-          nlohmann::json j;
-          if (site && site->getTLSFingerprintAutoRetry()) {
-            j = createFingerprintChangedError(site->getName(), oldfp, newfp, true);
-          }
-          else {
-            j = createFingerprintChangedError(site->getName(), oldfp, newfp, false);
-          }
+          nlohmann::json j = createFingerprintChangedError(site ? site->getName() : "", oldfp, newfp);
           response = http::Response(200);
           std::string jsondump = j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
           response.setBody(std::vector<char>(jsondump.begin(), jsondump.end()));

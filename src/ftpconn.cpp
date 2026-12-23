@@ -285,17 +285,6 @@ void FTPConn::handleTLSFingerprint(const std::string& fingerprint) {
 
     if (verification) {
       if (isAPIConnection()) {
-        if (rawbuf) {
-          rawBufWriteLine("[TLS FINGERPRINT CHANGED! Expected: " + storedfp + " Got: " + fingerprint + "]");
-        }
-        global->getEventLog()->log("FTPConn", site->getName() +
-                                   ": TLS FINGERPRINT CHANGED! Expected: " + storedfp + " Got: " + fingerprint,
-                                   Core::LogLevel::ERROR);
-        sl->fingerprintChangedError(id, site->getName(), storedfp, fingerprint);
-        disconnect();
-        return;
-      }
-      else {
         if (auto_retry) {
           site->updateTLSFingerprint(fingerprint);
           if (rawbuf) {
@@ -309,15 +298,26 @@ void FTPConn::handleTLSFingerprint(const std::string& fingerprint) {
         else {
           if (rawbuf) {
             rawBufWriteLine("[TLS FINGERPRINT CHANGED! Expected: " + storedfp + " Got: " + fingerprint + "]");
-            rawBufWriteLine("[Connection aborted - user decision required]");
           }
           global->getEventLog()->log("FTPConn", site->getName() +
                                      ": TLS FINGERPRINT CHANGED! Expected: " + storedfp + " Got: " + fingerprint,
                                      Core::LogLevel::ERROR);
-          sl->fingerprintPrompt(id, site->getName(), storedfp, fingerprint);
-          state = FTPConnState::TLS_FINGERPRINT_PROMPT;
+          sl->fingerprintChangedError(id, site->getName(), storedfp, fingerprint);
+          disconnect();
           return;
         }
+      }
+      else {
+        if (rawbuf) {
+          rawBufWriteLine("[TLS FINGERPRINT CHANGED! Expected: " + storedfp + " Got: " + fingerprint + "]");
+          rawBufWriteLine("[Connection aborted - user decision required]");
+        }
+        global->getEventLog()->log("FTPConn", site->getName() +
+                                   ": TLS FINGERPRINT CHANGED! Expected: " + storedfp + " Got: " + fingerprint,
+                                   Core::LogLevel::ERROR);
+        sl->fingerprintPrompt(id, site->getName(), storedfp, fingerprint);
+        state = FTPConnState::TLS_FINGERPRINT_PROMPT;
+        return;
       }
     }
     else {
@@ -1578,6 +1578,7 @@ void FTPConn::QUITResponse() {
 }
 
 void FTPConn::disconnect() {
+  sl->cancelPendingTLSInteraction(id);
   if (state == FTPConnState::CONNECTING) {
     global->getTickPoke()->stopPoke(this, 0);
   }
@@ -1817,6 +1818,9 @@ void FTPConn::resumeAfterFingerprintDecision(bool accept, bool disable_verificat
     global->getEventLog()->log("FTPConn", site->getName() + " " + std::to_string(id) + 
         ": TLS fingerprint accepted by user: " + pendingFingerprint, Core::LogLevel::INFO);
     state = FTPConnState::AUTH_TLS;
+    if (!validateTLSCertificate(pendingFingerprint)) {
+      return;
+    }
     doUSER(false);
   }
   else {

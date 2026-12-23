@@ -1133,6 +1133,7 @@ void SiteLogic::timedout(int id) {
 }
 
 void SiteLogic::disconnected(int id) {
+  cancelPendingTLSInteraction(id);
   cleanupConnection(id);
   if (connstatetracker[id].isLoggedIn() && !connstatetracker[id].isQuitting()) {
     loggedin--;
@@ -2821,6 +2822,15 @@ void SiteLogic::resumeWithFingerprintDecision(int connid, bool accept, bool disa
   }
   else {
     blockTLSFingerprintCheck();
+    resumeTLSFingerprintWaiters(false);
+  }
+}
+
+void SiteLogic::cancelPendingTLSInteraction(int connid) {
+  bool hadfingerprintprompt = pending_fingerprints.erase(connid) > 0;
+  pending_expired_certs.erase(connid);
+  if (hadfingerprintprompt && tlsfingerprintstate == TLSFingerprintState::PENDING) {
+    tlsfingerprintstate = TLSFingerprintState::UNCHECKED;
     resumeTLSFingerprintWaiters(false);
   }
 }
