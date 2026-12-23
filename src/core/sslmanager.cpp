@@ -103,7 +103,12 @@ bool applyContextPolicy(SSL_CTX* ctx, SSLManager::TLSMinVersion version, const s
       minproto = TLS1_2_VERSION;
       break;
     case SSLManager::TLSMinVersion::TLS_1_3:
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L
       minproto = TLS1_3_VERSION;
+#else
+      getLogger()->log("SSLManager", "TLS 1.3 minimum is not supported by this OpenSSL version.", LogLevel::ERROR);
+      ok = false;
+#endif
       break;
   }
   if (SSL_CTX_set_min_proto_version(ctx, minproto) != 1) {
