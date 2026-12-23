@@ -384,19 +384,18 @@ X509* createSelfSignedCertificate(EVP_PKEY* pkey) {
   else {
     sanstr = std::string("DNS:") + CERT_FQDN;
   }
+  SSLManager::KeyAlgorithm algo = SSLManager::getKeyAlgorithm();
+  bool pqc = algo == SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s ||
+             algo == SSLManager::KeyAlgorithm::ML_DSA_44;
   if (!addExtension(x509, NID_basic_constraints, "critical,CA:FALSE") ||
-      !addExtension(x509, NID_key_usage, "critical,digitalSignature,keyAgreement") ||
+      !addExtension(x509, NID_key_usage, pqc ? "critical,digitalSignature" : "critical,digitalSignature,keyAgreement") ||
       !addExtension(x509, NID_ext_key_usage, "serverAuth") ||
       !addExtension(x509, NID_subject_alt_name, sanstr.c_str()))
   {
     X509_free(x509);
     return nullptr;
   }
-  const EVP_MD* signmd = EVP_sha256();
-  SSLManager::KeyAlgorithm algo = SSLManager::getKeyAlgorithm();
-  if (algo == SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s || algo == SSLManager::KeyAlgorithm::ML_DSA_44) {
-    signmd = nullptr;
-  }
+  const EVP_MD* signmd = pqc ? nullptr : EVP_sha256();
   if (!X509_sign(x509, pkey, signmd)) {
     getLogger()->log("SSLManager", "X509_sign failed: " + SSLErrors(), LogLevel::ERROR);
     X509_free(x509);
