@@ -14,13 +14,15 @@
 #include <vector>
 
 #include <openssl/asn1.h>
+#include <openssl/bn.h>
 #include <openssl/ec.h>
 #include <openssl/err.h>
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
 #include <openssl/sslerr.h>
 #endif
 #include <openssl/evp.h>
-#if OPENSSL_VERSION_NUMBER >= 0x30400000L
+#include <openssl/rand.h>
+#if OPENSSL_VERSION_NUMBER >= 0x30500000L
 #include <openssl/provider.h>
 #endif
 #include <openssl/x509.h>
@@ -44,6 +46,10 @@ namespace Core {
 
 #ifndef CERT_FQDN
 #define CERT_FQDN "localhost"
+#endif
+
+#ifndef CERT_DAYS
+#define CERT_DAYS 365
 #endif
 
 namespace {
@@ -150,7 +156,7 @@ EVP_PKEY* createPrivateKeyEC() {
   return pkey;
 }
 
-#if OPENSSL_VERSION_NUMBER >= 0x30400000L
+#if OPENSSL_VERSION_NUMBER >= 0x30500000L
 EVP_PKEY* createPrivateKeySLHDSA() {
   assert(g_initialized);
   EVP_PKEY* pkey = nullptr;
@@ -198,7 +204,7 @@ EVP_PKEY* createPrivateKeyMLDSA() {
 
 EVP_PKEY* createPrivateKey() {
   if (SSLManager::getKeyAlgorithm() == SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s) {
-#if OPENSSL_VERSION_NUMBER >= 0x30400000L
+#if OPENSSL_VERSION_NUMBER >= 0x30500000L
     EVP_PKEY* key = createPrivateKeySLHDSA();
     if (key) return key;
     getLogger()->log("SSLManager", "SLH-DSA key generation failed, falling back to EC", LogLevel::WARNING);
@@ -206,7 +212,7 @@ EVP_PKEY* createPrivateKey() {
 #endif
   }
   else if (SSLManager::getKeyAlgorithm() == SSLManager::KeyAlgorithm::ML_DSA_44) {
-#if OPENSSL_VERSION_NUMBER >= 0x30400000L
+#if OPENSSL_VERSION_NUMBER >= 0x30500000L
     EVP_PKEY* key = createPrivateKeyMLDSA();
     if (key) return key;
     getLogger()->log("SSLManager", "ML-DSA key generation failed, falling back to EC", LogLevel::WARNING);
@@ -216,16 +222,60 @@ EVP_PKEY* createPrivateKey() {
   return createPrivateKeyEC();
 }
 
+bool addExtension(X509* x509, int nid, const char* value) {
+  X509V3_CTX v3ctx;
+  X509V3_set_ctx_nodb(&v3ctx);
+  X509V3_set_ctx(&v3ctx, x509, x509, nullptr, nullptr, 0);
+  X509_EXTENSION* ext = X509V3_EXT_conf_nid(nullptr, &v3ctx, nid, const_cast<char*>(value));
+  if (!ext) {
+    getLogger()->log("SSLManager", "X509V3_EXT_conf_nid failed for extension " + std::to_string(nid) + ": " + SSLErrors(),
+      LogLevel::ERROR);
+    return false;
+  }
+  bool ok = X509_add_ext(x509, ext, -1) == 1;
+  X509_EXTENSION_free(ext);
+  if (!ok) {
+    getLogger()->log("SSLManager", "X509_add_ext failed: " + SSLErrors(), LogLevel::ERROR);
+  }
+  return ok;
+}
+
 X509* createSelfSignedCertificate(EVP_PKEY* pkey) {
   assert(g_initialized);
+  if (!pkey) {
+    getLogger()->log("SSLManager", "Cannot create certificate without a private key.", LogLevel::ERROR);
+    return nullptr;
+  }
   X509* x509 = X509_new();
   if (!x509) {
     getLogger()->log("SSLManager", "X509_new failed: " + SSLErrors(), LogLevel::ERROR);
     return nullptr;
   }
-  ASN1_INTEGER_set(X509_get_serialNumber(x509), 1);
+  if (X509_set_version(x509, 2) != 1) {
+    getLogger()->log("SSLManager", "X509_set_version failed: " + SSLErrors(), LogLevel::ERROR);
+    X509_free(x509);
+    return nullptr;
+  }
+  unsigned char serialbytes[16];
+  if (RAND_bytes(serialbytes, sizeof(serialbytes)) != 1) {
+    getLogger()->log("SSLManager", "RAND_bytes failed for certificate serial: " + SSLErrors(), LogLevel::ERROR);
+    X509_free(x509);
+    return nullptr;
+  }
+  serialbytes[0] &= 0x7f;
+  if (serialbytes[0] == 0) {
+    serialbytes[0] = 1;
+  }
+  BIGNUM* serialbn = BN_bin2bn(serialbytes, sizeof(serialbytes), nullptr);
+  if (!serialbn || !BN_to_ASN1_INTEGER(serialbn, X509_get_serialNumber(x509))) {
+    getLogger()->log("SSLManager", "Failed to set certificate serial number: " + SSLErrors(), LogLevel::ERROR);
+    BN_free(serialbn);
+    X509_free(x509);
+    return nullptr;
+  }
+  BN_free(serialbn);
   X509_gmtime_adj(X509_get_notBefore(x509), 0);
-  X509_gmtime_adj(X509_get_notAfter(x509), 31536000L);
+  X509_gmtime_adj(X509_get_notAfter(x509), 86400L * CERT_DAYS);
   X509_NAME* name = const_cast<X509_NAME*>(X509_get_subject_name(x509));
   if (!name) {
     getLogger()->log("SSLManager", "X509_get_subject_name failed: " + SSLErrors(), LogLevel::ERROR);
@@ -247,6 +297,22 @@ X509* createSelfSignedCertificate(EVP_PKEY* pkey) {
   }
   if (!X509_set_pubkey(x509, pkey)) {
     getLogger()->log("SSLManager", "X509_set_pubkey failed: " + SSLErrors(), LogLevel::ERROR);
+    X509_free(x509);
+    return nullptr;
+  }
+  std::string sanstr;
+  unsigned char ipbuf[16];
+  if (inet_pton(AF_INET, CERT_FQDN, ipbuf) == 1 || inet_pton(AF_INET6, CERT_FQDN, ipbuf) == 1) {
+    sanstr = std::string("IP:") + CERT_FQDN;
+  }
+  else {
+    sanstr = std::string("DNS:") + CERT_FQDN;
+  }
+  if (!addExtension(x509, NID_basic_constraints, "critical,CA:FALSE") ||
+      !addExtension(x509, NID_key_usage, "critical,digitalSignature,keyAgreement") ||
+      !addExtension(x509, NID_ext_key_usage, "serverAuth") ||
+      !addExtension(x509, NID_subject_alt_name, sanstr.c_str()))
+  {
     X509_free(x509);
     return nullptr;
   }
@@ -344,12 +410,7 @@ std::list<std::string> getHostNamesFromCertificate(X509* cert) {
 
 } // namespace
 
-SSLManager::KeyAlgorithm SSLManager::keyalgorithm =
-#if OPENSSL_VERSION_NUMBER >= 0x30400000L
-    KeyAlgorithm::SLH_DSA_SHA2_128s;
-#else
-    KeyAlgorithm::EC_prime256v1;
-#endif
+SSLManager::KeyAlgorithm SSLManager::keyalgorithm = KeyAlgorithm::EC_prime256v1;
 
 int earlyCallback(SSL* ssl, int* alarm, void* arg) {
   std::lock_guard<std::recursive_mutex> lock(g_lock);
@@ -395,6 +456,8 @@ SSL_CTX* createContext() {
     getLogger()->log("SSLManager", "SSL_CTX_new failed: " + SSLErrors(), LogLevel::ERROR);
     return nullptr;
   }
+  /* Avoid session ticket leakage across connections. Session IDs are still
+   * used for explicit FTP TLS session reuse. */
   SSL_CTX_set_options(ctx, SSL_OP_NO_TICKET);
 /*  if (!SSL_CTX_set_cipher_list(ctx, "DEFAULT:!SEED")) {
     getLogger()->log("SSLManager", "SSL_CTX_set_cipher_list failed: " + SSLErrors(), LogLevel::ERROR);
@@ -433,18 +496,24 @@ SSLManager::KeyAlgorithm SSLManager::getKeyAlgorithm() {
 }
 
 void SSLManager::setKeyAlgorithm(KeyAlgorithm algo) {
-  keyalgorithm = algo;
+  if (isKeyAlgorithmAvailable(algo)) {
+    keyalgorithm = algo;
+  }
 }
 
 bool SSLManager::isKeyAlgorithmAvailable(KeyAlgorithm algo) {
-  if (algo == KeyAlgorithm::SLH_DSA_SHA2_128s || algo == KeyAlgorithm::ML_DSA_44) {
-#if OPENSSL_VERSION_NUMBER >= 0x30400000L
-    return true;
+  switch (algo) {
+    case KeyAlgorithm::EC_prime256v1:
+      return true;
+    case KeyAlgorithm::SLH_DSA_SHA2_128s:
+    case KeyAlgorithm::ML_DSA_44:
+#if OPENSSL_VERSION_NUMBER >= 0x30500000L
+      return true;
 #else
-    return false;
+      return false;
 #endif
   }
-  return true;
+  return false;
 }
 
 void SSLManager::init() {
@@ -475,6 +544,7 @@ void SSLManager::cleanup() {
     SSL_CTX_free(g_clientcontext);
     g_clientcontext = nullptr;
   }
+  clearCertKeyPairs();
 }
 
 SSL_CTX* SSLManager::getClientSSLCTX() {

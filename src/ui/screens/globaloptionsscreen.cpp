@@ -272,8 +272,12 @@ void GlobalOptionsScreen::initialize(unsigned int row, unsigned int col) {
   y++;
   std::shared_ptr<MenuSelectOptionTextArrow> keyalgo = mso.addTextArrow(y++, x, "keyalgorithm", "TLS key algorithm:");
   keyalgo->addOption("EC prime256v1", static_cast<int>(Core::SSLManager::KeyAlgorithm::EC_prime256v1));
-  keyalgo->addOption("SLH-DSA-SHA2-128s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s));
-  keyalgo->addOption("ML-DSA-44", static_cast<int>(Core::SSLManager::KeyAlgorithm::ML_DSA_44));
+  if (Core::SSLManager::isKeyAlgorithmAvailable(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s)) {
+    keyalgo->addOption("SLH-DSA-SHA2-128s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s));
+  }
+  if (Core::SSLManager::isKeyAlgorithmAvailable(Core::SSLManager::KeyAlgorithm::ML_DSA_44)) {
+    keyalgo->addOption("ML-DSA-44", static_cast<int>(Core::SSLManager::KeyAlgorithm::ML_DSA_44));
+  }
   keyalgo->setOption(static_cast<int>(Core::SSLManager::getKeyAlgorithm()));
   mso.addStringField(y++, x, "defidletime", "Default site max idle time (s):", std::to_string(sm->getDefaultMaxIdleTime()), false);
   y++;

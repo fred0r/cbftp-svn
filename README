@@ -582,8 +582,8 @@ Field summary:
   certificate expiry to start warning.
 - Default TLS certificate: allow expired - default setting for new sites.
 - TLS key algorithm - The key algorithm used for cbftp's self-signed
-  certificate (EC prime256v1, or the post-quantum SLH-DSA-SHA2-128s / ML-DSA-44
-  where supported by the OpenSSL version).
+  certificate. Defaults to EC prime256v1; post-quantum SLH-DSA-SHA2-128s and
+  ML-DSA-44 are optional where supported by the OpenSSL version (3.5+).
 - Default site max idle time (s) - default idle time in seconds for new sites.
 - Local download path - the default download path that cbftp should use for
   download jobs.
