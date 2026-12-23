@@ -176,6 +176,18 @@ void SettingsLoaderSaver::loadSettings() {
         Core::SSLManager::setKeyAlgorithm(algo);
       }
     }
+    else if (!setting.compare("tlsminversion")) {
+      int version = std::stoi(value);
+      if (version >= 0 && version <= 3) {
+        Core::SSLManager::setMinTLSVersion(static_cast<Core::SSLManager::TLSMinVersion>(version));
+      }
+    }
+    else if (!setting.compare("tlsciphers")) {
+      Core::SSLManager::setCipherList(value);
+    }
+    else if (!setting.compare("tlsciphersuites")) {
+      Core::SSLManager::setCipherSuites(value);
+    }
   }
 
   dfh->getDataFor("RemoteCommandHandler", &lines);
@@ -895,6 +907,9 @@ void SettingsLoaderSaver::saveSettings() {
     dfh->addOutputLine("SSLManager", "certkeypair=" + std::string(cert.begin(), cert.end()) + "$" + std::string(key.begin(), key.end()));
   }
   dfh->addOutputLine("SSLManager", "keyalgorithm=" + std::to_string(static_cast<int>(Core::SSLManager::getKeyAlgorithm())));
+  dfh->addOutputLine("SSLManager", "tlsminversion=" + std::to_string(static_cast<int>(Core::SSLManager::getMinTLSVersion())));
+  dfh->addOutputLine("SSLManager", "tlsciphers=" + Core::SSLManager::getCipherList());
+  dfh->addOutputLine("SSLManager", "tlsciphersuites=" + Core::SSLManager::getCipherSuites());
 
   if (global->getRemoteCommandHandler()->isEnabled()) {
     dfh->addOutputLine("RemoteCommandHandler", "udpenable=true");

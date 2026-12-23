@@ -14,6 +14,7 @@ namespace Core {
 class SSLManager {
 public:
   enum class KeyAlgorithm { EC_prime256v1 = 0, SLH_DSA_SHA2_128s = 1, ML_DSA_44 = 2 };
+  enum class TLSMinVersion { TLS_1_0 = 0, TLS_1_1 = 1, TLS_1_2 = 2, TLS_1_3 = 3 };
 
   /* List all the loaded certificate/private keys as binary data in DER
    * format.
@@ -49,6 +50,13 @@ public:
   static KeyAlgorithm getKeyAlgorithm();
   static void setKeyAlgorithm(KeyAlgorithm algo);
   static bool isKeyAlgorithmAvailable(KeyAlgorithm algo);
+
+  static TLSMinVersion getMinTLSVersion();
+  static void setMinTLSVersion(TLSMinVersion version);
+  static std::string getCipherList();
+  static bool setCipherList(const std::string& ciphers);
+  static std::string getCipherSuites();
+  static bool setCipherSuites(const std::string& ciphersuites);
 
 private:
   static KeyAlgorithm keyalgorithm;

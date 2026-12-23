@@ -279,6 +279,14 @@ void GlobalOptionsScreen::initialize(unsigned int row, unsigned int col) {
     keyalgo->addOption("ML-DSA-44", static_cast<int>(Core::SSLManager::KeyAlgorithm::ML_DSA_44));
   }
   keyalgo->setOption(static_cast<int>(Core::SSLManager::getKeyAlgorithm()));
+  std::shared_ptr<MenuSelectOptionTextArrow> tlsminver = mso.addTextArrow(y++, x, "tlsminversion", "Minimum TLS version:");
+  tlsminver->addOption("TLS 1.0", static_cast<int>(Core::SSLManager::TLSMinVersion::TLS_1_0));
+  tlsminver->addOption("TLS 1.1", static_cast<int>(Core::SSLManager::TLSMinVersion::TLS_1_1));
+  tlsminver->addOption("TLS 1.2", static_cast<int>(Core::SSLManager::TLSMinVersion::TLS_1_2));
+  tlsminver->addOption("TLS 1.3", static_cast<int>(Core::SSLManager::TLSMinVersion::TLS_1_3));
+  tlsminver->setOption(static_cast<int>(Core::SSLManager::getMinTLSVersion()));
+  mso.addStringField(y++, x, "tlsciphers", "TLS cipher list (<=1.2):", Core::SSLManager::getCipherList(), false, 46, 512);
+  mso.addStringField(y++, x, "tlsciphersuites", "TLS 1.3 ciphersuites:", Core::SSLManager::getCipherSuites(), false, 46, 512);
   mso.addStringField(y++, x, "defidletime", "Default site max idle time (s):", std::to_string(sm->getDefaultMaxIdleTime()), false);
   y++;
   mso.addStringField(y++, x, "dlpath", "Local download path:", ls->getDownloadPath().toString(), false, 53, 128);
@@ -523,6 +531,16 @@ bool GlobalOptionsScreen::keyPressed(unsigned int ch) {
         else if (identifier == "keyalgorithm") {
           Core::SSLManager::setKeyAlgorithm(
             static_cast<Core::SSLManager::KeyAlgorithm>(std::static_pointer_cast<MenuSelectOptionTextArrow>(msoe)->getData()));
+        }
+        else if (identifier == "tlsminversion") {
+          Core::SSLManager::setMinTLSVersion(
+            static_cast<Core::SSLManager::TLSMinVersion>(std::static_pointer_cast<MenuSelectOptionTextArrow>(msoe)->getData()));
+        }
+        else if (identifier == "tlsciphers") {
+          Core::SSLManager::setCipherList(std::static_pointer_cast<MenuSelectOptionTextField>(msoe)->getData());
+        }
+        else if (identifier == "tlsciphersuites") {
+          Core::SSLManager::setCipherSuites(std::static_pointer_cast<MenuSelectOptionTextField>(msoe)->getData());
         }
         else if (identifier == "defidletime") {
           sm->setDefaultMaxIdleTime(std::stoi(std::static_pointer_cast<MenuSelectOptionTextField>(msoe)->getData()));

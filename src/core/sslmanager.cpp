@@ -80,6 +80,82 @@ bool g_initialized = false;
 SSL_CTX* g_clientcontext;
 std::list<SSLContextInfo> g_contexts;
 std::map<std::string, SSLContextInfo&> g_contexthosts;
+SSLManager::TLSMinVersion g_minversion = SSLManager::TLSMinVersion::TLS_1_2;
+std::string g_cipherlist;
+std::string g_ciphersuites;
+
+bool applyContextPolicy(SSL_CTX* ctx, SSLManager::TLSMinVersion version, const std::string& ciphers,
+  const std::string& suites) {
+  if (!ctx) {
+    return false;
+  }
+  bool ok = true;
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+  int minproto = TLS1_VERSION;
+  switch (version) {
+    case SSLManager::TLSMinVersion::TLS_1_0:
+      minproto = TLS1_VERSION;
+      break;
+    case SSLManager::TLSMinVersion::TLS_1_1:
+      minproto = TLS1_1_VERSION;
+      break;
+    case SSLManager::TLSMinVersion::TLS_1_2:
+      minproto = TLS1_2_VERSION;
+      break;
+    case SSLManager::TLSMinVersion::TLS_1_3:
+      minproto = TLS1_3_VERSION;
+      break;
+  }
+  if (SSL_CTX_set_min_proto_version(ctx, minproto) != 1) {
+    getLogger()->log("SSLManager", "SSL_CTX_set_min_proto_version failed: " + SSLErrors(), LogLevel::ERROR);
+    ok = false;
+  }
+#else
+  long options = 0;
+  if (version > SSLManager::TLSMinVersion::TLS_1_0) options |= SSL_OP_NO_TLSv1;
+#ifdef SSL_OP_NO_TLSv1_1
+  if (version > SSLManager::TLSMinVersion::TLS_1_1) options |= SSL_OP_NO_TLSv1_1;
+#endif
+#ifdef SSL_OP_NO_TLSv1_2
+  if (version > SSLManager::TLSMinVersion::TLS_1_2) options |= SSL_OP_NO_TLSv1_2;
+#endif
+  SSL_CTX_set_options(ctx, options);
+  if (version == SSLManager::TLSMinVersion::TLS_1_3) {
+    getLogger()->log("SSLManager", "TLS 1.3 minimum is not supported by this OpenSSL version.", LogLevel::ERROR);
+    ok = false;
+  }
+#endif
+  std::string useciphers = ciphers.empty() ? "DEFAULT" : ciphers;
+  if (SSL_CTX_set_cipher_list(ctx, useciphers.c_str()) != 1) {
+    getLogger()->log("SSLManager", "SSL_CTX_set_cipher_list failed for '" + useciphers + "': " + SSLErrors(), LogLevel::ERROR);
+    ok = false;
+  }
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+  if (!suites.empty()) {
+    if (SSL_CTX_set_ciphersuites(ctx, suites.c_str()) != 1) {
+      getLogger()->log("SSLManager", "SSL_CTX_set_ciphersuites failed for '" + suites + "': " + SSLErrors(), LogLevel::ERROR);
+      ok = false;
+    }
+  }
+#else
+  if (!suites.empty()) {
+    getLogger()->log("SSLManager", "TLS 1.3 ciphersuites are not supported by this OpenSSL version.", LogLevel::ERROR);
+    ok = false;
+  }
+#endif
+  return ok;
+}
+
+bool applyPolicyToAllContexts() {
+  bool ok = true;
+  if (g_clientcontext) {
+    ok = applyContextPolicy(g_clientcontext, g_minversion, g_cipherlist, g_ciphersuites) && ok;
+  }
+  for (auto& context : g_contexts) {
+    ok = applyContextPolicy(context.ctx, g_minversion, g_cipherlist, g_ciphersuites) && ok;
+  }
+  return ok;
+}
 
 #if OPENSSL_VERSION_NUMBER < 0x10100000L
 std::vector<std::mutex> g_ssllocks;
@@ -459,11 +535,9 @@ SSL_CTX* createContext() {
   /* Avoid session ticket leakage across connections. Session IDs are still
    * used for explicit FTP TLS session reuse. */
   SSL_CTX_set_options(ctx, SSL_OP_NO_TICKET);
-/*  if (!SSL_CTX_set_cipher_list(ctx, "DEFAULT:!SEED")) {
-    getLogger()->log("SSLManager", "SSL_CTX_set_cipher_list failed: " + SSLErrors(), LogLevel::ERROR);
-    SSL_CTX_free(ctx);
-    return nullptr;
-  }*/
+  if (!applyContextPolicy(ctx, g_minversion, g_cipherlist, g_ciphersuites)) {
+    getLogger()->log("SSLManager", "Failed to apply TLS policy to new context.", LogLevel::ERROR);
+  }
   return ctx;
 }
 
@@ -514,6 +588,53 @@ bool SSLManager::isKeyAlgorithmAvailable(KeyAlgorithm algo) {
 #endif
   }
   return false;
+}
+
+SSLManager::TLSMinVersion SSLManager::getMinTLSVersion() {
+  std::lock_guard<std::recursive_mutex> lock(g_lock);
+  return g_minversion;
+}
+
+void SSLManager::setMinTLSVersion(TLSMinVersion version) {
+  std::lock_guard<std::recursive_mutex> lock(g_lock);
+  g_minversion = version;
+  if (!applyPolicyToAllContexts()) {
+    getLogger()->log("SSLManager", "Failed to apply minimum TLS version to existing contexts.", LogLevel::ERROR);
+  }
+}
+
+std::string SSLManager::getCipherList() {
+  std::lock_guard<std::recursive_mutex> lock(g_lock);
+  return g_cipherlist;
+}
+
+bool SSLManager::setCipherList(const std::string& ciphers) {
+  std::lock_guard<std::recursive_mutex> lock(g_lock);
+  std::string old = g_cipherlist;
+  g_cipherlist = ciphers;
+  if (!applyPolicyToAllContexts()) {
+    g_cipherlist = old;
+    applyPolicyToAllContexts();
+    return false;
+  }
+  return true;
+}
+
+std::string SSLManager::getCipherSuites() {
+  std::lock_guard<std::recursive_mutex> lock(g_lock);
+  return g_ciphersuites;
+}
+
+bool SSLManager::setCipherSuites(const std::string& ciphersuites) {
+  std::lock_guard<std::recursive_mutex> lock(g_lock);
+  std::string old = g_ciphersuites;
+  g_ciphersuites = ciphersuites;
+  if (!applyPolicyToAllContexts()) {
+    g_ciphersuites = old;
+    applyPolicyToAllContexts();
+    return false;
+  }
+  return true;
 }
 
 void SSLManager::init() {
