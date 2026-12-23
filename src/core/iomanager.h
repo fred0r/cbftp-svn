@@ -237,9 +237,10 @@ public:
 
   /* Check TLS certificate expiry.
    * @param sockid: The socket identifier.
-   * @return: days until expiry, negative if expired.
+   * @param secondsremaining: Receives seconds until expiry; negative if expired.
+   * @return: true on success, false if the expiry could not be determined.
    */
-  int checkTLSCertExpiry(int sockid) const;
+  bool checkTLSCertExpiry(int sockid, long long& secondsremaining) const;
 
   /* Check TLS certificate chain trust against system CA store.
    * @param sockid: The socket identifier.

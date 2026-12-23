@@ -790,25 +790,36 @@ bool IOManager::checkTLSCertHostname(int sockid, const std::string& hostname) co
   if (it == socketinfomap.end() || it->second.ssl == nullptr) return false;
   X509* cert = SSL_get_peer_certificate(it->second.ssl);
   if (!cert) return false;
-  bool isip = hostname.find_first_not_of("0123456789.:abcdefABCDEF") == std::string::npos
-              && hostname.find_first_of("0123456789") != std::string::npos;
-  int result = isip ? X509_check_ip_asc(cert, hostname.c_str(), 0)
-                    : X509_check_host(cert, hostname.c_str(), hostname.length(), 0, NULL);
+  std::string host = hostname;
+  if (host.length() >= 2 && host.front() == '[' && host.back() == ']') {
+    host = host.substr(1, host.length() - 2);
+  }
+  struct in_addr ipv4;
+  struct in6_addr ipv6;
+  bool isip = inet_pton(AF_INET, host.c_str(), &ipv4) == 1 ||
+              inet_pton(AF_INET6, host.c_str(), &ipv6) == 1;
+  int result = isip ? X509_check_ip_asc(cert, host.c_str(), 0)
+                    : X509_check_host(cert, host.c_str(), host.length(), 0, NULL);
   X509_free(cert);
   return result == 1;
 }
 
-int IOManager::checkTLSCertExpiry(int sockid) const {
+bool IOManager::checkTLSCertExpiry(int sockid, long long& secondsremaining) const {
   std::lock_guard<std::mutex> lock(socketinfomaplock);
   auto it = socketinfomap.find(sockid);
-  if (it == socketinfomap.end() || it->second.ssl == nullptr) return -999;
+  if (it == socketinfomap.end() || it->second.ssl == nullptr) return false;
   X509* cert = SSL_get_peer_certificate(it->second.ssl);
-  if (!cert) return -999;
+  if (!cert) return false;
   const ASN1_TIME* notAfter = X509_get_notAfter(cert);
   int days = 0;
-  ASN1_TIME_diff(&days, NULL, notAfter, NULL);
+  int seconds = 0;
+  bool ok = notAfter != nullptr && ASN1_TIME_diff(&days, &seconds, NULL, notAfter) == 1;
   X509_free(cert);
-  return days;
+  if (!ok) {
+    return false;
+  }
+  secondsremaining = static_cast<long long>(days) * 86400LL + seconds;
+  return true;
 }
 
 bool IOManager::checkTLSCertTrust(int sockid) const {
@@ -819,19 +830,36 @@ bool IOManager::checkTLSCertTrust(int sockid) const {
   if (!cert) return false;
   STACK_OF(X509)* chain = SSL_get_peer_cert_chain(it->second.ssl);
   STACK_OF(X509)* untrusted = sk_X509_new_null();
+  if (!untrusted) {
+    X509_free(cert);
+    return false;
+  }
   if (chain) {
     for (int i = 1; i < sk_X509_num(chain); i++) {
-      sk_X509_push(untrusted, sk_X509_value(chain, i));
+      if (!sk_X509_push(untrusted, sk_X509_value(chain, i))) {
+        sk_X509_free(untrusted);
+        X509_free(cert);
+        return false;
+      }
     }
   }
   X509_STORE* store = X509_STORE_new();
-  X509_STORE_set_default_paths(store);
-  X509_STORE_CTX* ctx = X509_STORE_CTX_new();
-  bool ok = false;
-  if (X509_STORE_CTX_init(ctx, store, cert, untrusted) == 1) {
+  if (!store) {
+    sk_X509_free(untrusted);
+    X509_free(cert);
+    return false;
+  }
+  bool ok = X509_STORE_set_default_paths(store) == 1;
+  X509_STORE_CTX* ctx = ok ? X509_STORE_CTX_new() : nullptr;
+  if (ctx && X509_STORE_CTX_init(ctx, store, cert, untrusted) == 1) {
     ok = X509_verify_cert(ctx) == 1;
   }
-  X509_STORE_CTX_free(ctx);
+  else {
+    ok = false;
+  }
+  if (ctx) {
+    X509_STORE_CTX_free(ctx);
+  }
   X509_STORE_free(store);
   sk_X509_free(untrusted);
   X509_free(cert);

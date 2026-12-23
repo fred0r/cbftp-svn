@@ -339,10 +339,19 @@ void FTPConn::handleTLSFingerprint(const std::string& fingerprint) {
 bool FTPConn::validateTLSCertificate(const std::string& fingerprint) {
   std::string hostname = site->getAddress().host;
   if (!hostname.empty() && !fingerprint.empty()) {
-    int expdays = iom->checkTLSCertExpiry(sockid);
+    long long remainingsecs = 0;
     int warndays = site->getTLSExpiryWarn() >= 0 ? site->getTLSExpiryWarn() :
                    global->getSiteManager()->getDefaultTLSExpiryWarn();
-    if (expdays > 0) {
+    if (!iom->checkTLSCertExpiry(sockid, remainingsecs)) {
+      global->getEventLog()->log("FTPConn", site->getName() + " " + std::to_string(id) +
+          ": unable to determine TLS certificate expiry", Core::LogLevel::WARNING);
+    }
+    else if (remainingsecs <= 0) {
+      long long expiredsecs = -remainingsecs;
+      int expdays = static_cast<int>((expiredsecs + 86399LL) / 86400LL);
+      if (expdays < 1) {
+        expdays = 1;
+      }
       if (site->getTLSAllowExpired()) {
         if (rawbuf) rawBufWriteLine("[TLS certificate expired " + std::to_string(expdays) + " days ago - allowing (site setting)]");
         global->getEventLog()->log("FTPConn", site->getName() + " " + std::to_string(id) +
@@ -364,11 +373,15 @@ bool FTPConn::validateTLSCertificate(const std::string& fingerprint) {
         }
       }
     }
-    else if (expdays < 0 && warndays > 0 && -expdays <= warndays && expdays != site->getTLSLastExpiryDays()) {
-      site->setTLSLastExpiryDays(expdays);
-      if (rawbuf) rawBufWriteLine("[TLS certificate expires in " + std::to_string(-expdays) + " days]");
-      global->getEventLog()->log("FTPConn", site->getName() + " " + std::to_string(id) +
-          ": TLS certificate expires in " + std::to_string(-expdays) + " days", Core::LogLevel::WARNING);
+    else if (warndays > 0 && remainingsecs <= static_cast<long long>(warndays) * 86400LL) {
+      int remainingdays = static_cast<int>((remainingsecs + 86399LL) / 86400LL);
+      int cachedays = -remainingdays;
+      if (cachedays != site->getTLSLastExpiryDays()) {
+        site->setTLSLastExpiryDays(cachedays);
+        if (rawbuf) rawBufWriteLine("[TLS certificate expires in " + std::to_string(remainingdays) + " days]");
+        global->getEventLog()->log("FTPConn", site->getName() + " " + std::to_string(id) +
+            ": TLS certificate expires in " + std::to_string(remainingdays) + " days", Core::LogLevel::WARNING);
+      }
     }
     if (site->getRequireValidCert()) {
       if (!hostname.empty() && !iom->checkTLSCertHostname(sockid, hostname)) {

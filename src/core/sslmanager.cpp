@@ -636,7 +636,8 @@ void SSLManager::clearCertKeyPairs() {
 }
 
 const char* SSLManager::getCipher(SSL* ssl) {
-  return SSL_CIPHER_get_name(SSL_get_current_cipher(ssl));
+  const SSL_CIPHER* cipher = ssl ? SSL_get_current_cipher(ssl) : nullptr;
+  return cipher ? SSL_CIPHER_get_name(cipher) : "";
 }
 
 std::string SSLManager::version() {
