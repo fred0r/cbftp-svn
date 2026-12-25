@@ -21,6 +21,7 @@
 #include <openssl/sslerr.h>
 #endif
 #include <openssl/evp.h>
+#include <openssl/objects.h>
 #include <openssl/rand.h>
 #if OPENSSL_VERSION_NUMBER >= 0x30500000L
 #include <openssl/provider.h>
@@ -83,9 +84,11 @@ std::map<std::string, SSLContextInfo&> g_contexthosts;
 SSLManager::TLSMinVersion g_minversion = SSLManager::TLSMinVersion::TLS_1_2;
 std::string g_cipherlist;
 std::string g_ciphersuites;
+std::string g_groups;
+std::string g_sigalgs;
 
 bool applyContextPolicy(SSL_CTX* ctx, SSLManager::TLSMinVersion version, const std::string& ciphers,
-  const std::string& suites) {
+  const std::string& suites, const std::string& groups, const std::string& sigalgs) {
   if (!ctx) {
     return false;
   }
@@ -148,16 +151,88 @@ bool applyContextPolicy(SSL_CTX* ctx, SSLManager::TLSMinVersion version, const s
     ok = false;
   }
 #endif
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+  if (!groups.empty()) {
+    if (SSL_CTX_set1_groups_list(ctx, groups.c_str()) <= 0) {
+      getLogger()->log("SSLManager", "SSL_CTX_set1_groups_list failed for '" + groups + "': " + SSLErrors(), LogLevel::ERROR);
+      ok = false;
+    }
+  }
+#else
+  if (!groups.empty()) {
+    getLogger()->log("SSLManager", "TLS groups are not supported by this OpenSSL version.", LogLevel::ERROR);
+    ok = false;
+  }
+#endif
+#if OPENSSL_VERSION_NUMBER >= 0x10002000L
+  if (!sigalgs.empty()) {
+    if (SSL_CTX_set1_sigalgs_list(ctx, sigalgs.c_str()) <= 0) {
+      getLogger()->log("SSLManager", "SSL_CTX_set1_sigalgs_list failed for '" + sigalgs + "': " + SSLErrors(), LogLevel::ERROR);
+      ok = false;
+    }
+  }
+#else
+  if (!sigalgs.empty()) {
+    getLogger()->log("SSLManager", "TLS signature algorithms are not supported by this OpenSSL version.", LogLevel::ERROR);
+    ok = false;
+  }
+#endif
   return ok;
+}
+
+bool validateTLSGroups(const std::string& groups) {
+  if (groups.empty()) {
+    return true;
+  }
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+  SSL_CTX* ctx = SSL_CTX_new(TLS_method());
+  if (!ctx) {
+    getLogger()->log("SSLManager", "SSL_CTX_new failed while validating TLS groups: " + SSLErrors(), LogLevel::ERROR);
+    return false;
+  }
+  bool ok = SSL_CTX_set1_groups_list(ctx, groups.c_str()) > 0;
+  if (!ok) {
+    getLogger()->log("SSLManager", "Invalid TLS group list '" + groups + "': " + SSLErrors(), LogLevel::ERROR);
+  }
+  SSL_CTX_free(ctx);
+  return ok;
+#else
+  getLogger()->log("SSLManager", "TLS groups are not supported by this OpenSSL version.", LogLevel::ERROR);
+  return false;
+#endif
+}
+
+bool validateTLSSignatureAlgorithms(const std::string& sigalgs) {
+  if (sigalgs.empty()) {
+    return true;
+  }
+#if OPENSSL_VERSION_NUMBER >= 0x10002000L
+  SSL_CTX* ctx = SSL_CTX_new(TLS_method());
+  if (!ctx) {
+    getLogger()->log("SSLManager", "SSL_CTX_new failed while validating TLS signature algorithms: " + SSLErrors(),
+                     LogLevel::ERROR);
+    return false;
+  }
+  bool ok = SSL_CTX_set1_sigalgs_list(ctx, sigalgs.c_str()) > 0;
+  if (!ok) {
+    getLogger()->log("SSLManager", "Invalid TLS signature algorithm list '" + sigalgs + "': " + SSLErrors(),
+                     LogLevel::ERROR);
+  }
+  SSL_CTX_free(ctx);
+  return ok;
+#else
+  getLogger()->log("SSLManager", "TLS signature algorithms are not supported by this OpenSSL version.", LogLevel::ERROR);
+  return false;
+#endif
 }
 
 bool applyPolicyToAllContexts() {
   bool ok = true;
   if (g_clientcontext) {
-    ok = applyContextPolicy(g_clientcontext, g_minversion, g_cipherlist, g_ciphersuites) && ok;
+    ok = applyContextPolicy(g_clientcontext, g_minversion, g_cipherlist, g_ciphersuites, g_groups, g_sigalgs) && ok;
   }
   for (auto& context : g_contexts) {
-    ok = applyContextPolicy(context.ctx, g_minversion, g_cipherlist, g_ciphersuites) && ok;
+    ok = applyContextPolicy(context.ctx, g_minversion, g_cipherlist, g_ciphersuites, g_groups, g_sigalgs) && ok;
   }
   return ok;
 }
@@ -238,21 +313,46 @@ EVP_PKEY* createPrivateKeyEC() {
 }
 
 #if OPENSSL_VERSION_NUMBER >= 0x30500000L
-EVP_PKEY* createPrivateKeySLHDSA() {
+int keyAlgorithmToEVPType(SSLManager::KeyAlgorithm algo) {
+  switch (algo) {
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s: return EVP_PKEY_SLH_DSA_SHA2_128S;
+    case SSLManager::KeyAlgorithm::ML_DSA_44: return EVP_PKEY_ML_DSA_44;
+    case SSLManager::KeyAlgorithm::ML_DSA_65: return EVP_PKEY_ML_DSA_65;
+    case SSLManager::KeyAlgorithm::ML_DSA_87: return EVP_PKEY_ML_DSA_87;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128f: return EVP_PKEY_SLH_DSA_SHA2_128F;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_192s: return EVP_PKEY_SLH_DSA_SHA2_192S;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_192f: return EVP_PKEY_SLH_DSA_SHA2_192F;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_256s: return EVP_PKEY_SLH_DSA_SHA2_256S;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_256f: return EVP_PKEY_SLH_DSA_SHA2_256F;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_128s: return EVP_PKEY_SLH_DSA_SHAKE_128S;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_128f: return EVP_PKEY_SLH_DSA_SHAKE_128F;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_192s: return EVP_PKEY_SLH_DSA_SHAKE_192S;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_192f: return EVP_PKEY_SLH_DSA_SHAKE_192F;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_256s: return EVP_PKEY_SLH_DSA_SHAKE_256S;
+    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_256f: return EVP_PKEY_SLH_DSA_SHAKE_256F;
+    default: return NID_undef;
+  }
+}
+
+EVP_PKEY* createPrivateKeyPQC(SSLManager::KeyAlgorithm algo) {
   assert(g_initialized);
+  int evptype = keyAlgorithmToEVPType(algo);
+  if (evptype == NID_undef) {
+    return nullptr;
+  }
   EVP_PKEY* pkey = nullptr;
-  EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_SLH_DSA_SHA2_128S, nullptr);
+  EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_id(evptype, nullptr);
   if (!ctx) {
-    getLogger()->log("SSLManager", "EVP_PKEY_CTX_new_id for SLH-DSA failed: " + SSLErrors(), LogLevel::ERROR);
+    getLogger()->log("SSLManager", "EVP_PKEY_CTX_new_id for PQC algorithm failed: " + SSLErrors(), LogLevel::ERROR);
     return nullptr;
   }
   if (EVP_PKEY_keygen_init(ctx) < 1) {
-    getLogger()->log("SSLManager", "EVP_PKEY_keygen_init for SLH-DSA failed: " + SSLErrors(), LogLevel::ERROR);
+    getLogger()->log("SSLManager", "EVP_PKEY_keygen_init for PQC algorithm failed: " + SSLErrors(), LogLevel::ERROR);
     EVP_PKEY_CTX_free(ctx);
     return nullptr;
   }
   if (EVP_PKEY_keygen(ctx, &pkey) < 1) {
-    getLogger()->log("SSLManager", "EVP_PKEY_keygen for SLH-DSA failed: " + SSLErrors(), LogLevel::ERROR);
+    getLogger()->log("SSLManager", "EVP_PKEY_keygen for PQC algorithm failed: " + SSLErrors(), LogLevel::ERROR);
     EVP_PKEY_CTX_free(ctx);
     return nullptr;
   }
@@ -260,43 +360,30 @@ EVP_PKEY* createPrivateKeySLHDSA() {
   return pkey;
 }
 
-EVP_PKEY* createPrivateKeyMLDSA() {
-  assert(g_initialized);
-  EVP_PKEY* pkey = nullptr;
-  EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_ML_DSA_44, nullptr);
+bool isPQCKeyAlgorithmTypeAvailable(SSLManager::KeyAlgorithm algo) {
+  int evptype = keyAlgorithmToEVPType(algo);
+  if (evptype == NID_undef) {
+    return false;
+  }
+  EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_id(evptype, nullptr);
   if (!ctx) {
-    getLogger()->log("SSLManager", "EVP_PKEY_CTX_new_id for ML-DSA failed: " + SSLErrors(), LogLevel::ERROR);
-    return nullptr;
+    ERR_clear_error();
+    return false;
   }
-  if (EVP_PKEY_keygen_init(ctx) < 1) {
-    getLogger()->log("SSLManager", "EVP_PKEY_keygen_init for ML-DSA failed: " + SSLErrors(), LogLevel::ERROR);
-    EVP_PKEY_CTX_free(ctx);
-    return nullptr;
-  }
-  if (EVP_PKEY_keygen(ctx, &pkey) < 1) {
-    getLogger()->log("SSLManager", "EVP_PKEY_keygen for ML-DSA failed: " + SSLErrors(), LogLevel::ERROR);
-    EVP_PKEY_CTX_free(ctx);
-    return nullptr;
-  }
+  bool ok = EVP_PKEY_keygen_init(ctx) >= 1;
   EVP_PKEY_CTX_free(ctx);
-  return pkey;
+  ERR_clear_error();
+  return ok;
 }
 #endif
 
 EVP_PKEY* createPrivateKey() {
-  if (SSLManager::getKeyAlgorithm() == SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s) {
+  SSLManager::KeyAlgorithm algo = SSLManager::getKeyAlgorithm();
+  if (algo != SSLManager::KeyAlgorithm::EC_prime256v1) {
 #if OPENSSL_VERSION_NUMBER >= 0x30500000L
-    EVP_PKEY* key = createPrivateKeySLHDSA();
+    EVP_PKEY* key = createPrivateKeyPQC(algo);
     if (key) return key;
-    getLogger()->log("SSLManager", "SLH-DSA key generation failed, falling back to EC", LogLevel::WARNING);
-    SSLManager::setKeyAlgorithm(SSLManager::KeyAlgorithm::EC_prime256v1);
-#endif
-  }
-  else if (SSLManager::getKeyAlgorithm() == SSLManager::KeyAlgorithm::ML_DSA_44) {
-#if OPENSSL_VERSION_NUMBER >= 0x30500000L
-    EVP_PKEY* key = createPrivateKeyMLDSA();
-    if (key) return key;
-    getLogger()->log("SSLManager", "ML-DSA key generation failed, falling back to EC", LogLevel::WARNING);
+    getLogger()->log("SSLManager", "PQC key generation failed, falling back to EC", LogLevel::WARNING);
     SSLManager::setKeyAlgorithm(SSLManager::KeyAlgorithm::EC_prime256v1);
 #endif
   }
@@ -390,8 +477,7 @@ X509* createSelfSignedCertificate(EVP_PKEY* pkey) {
     sanstr = std::string("DNS:") + CERT_FQDN;
   }
   SSLManager::KeyAlgorithm algo = SSLManager::getKeyAlgorithm();
-  bool pqc = algo == SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s ||
-             algo == SSLManager::KeyAlgorithm::ML_DSA_44;
+  bool pqc = algo != SSLManager::KeyAlgorithm::EC_prime256v1;
   if (!addExtension(x509, NID_basic_constraints, "critical,CA:FALSE") ||
       !addExtension(x509, NID_key_usage, pqc ? "critical,digitalSignature" : "critical,digitalSignature,keyAgreement") ||
       !addExtension(x509, NID_ext_key_usage, "serverAuth") ||
@@ -539,7 +625,7 @@ SSL_CTX* createContext() {
   /* Avoid session ticket leakage across connections. Session IDs are still
    * used for explicit FTP TLS session reuse. */
   SSL_CTX_set_options(ctx, SSL_OP_NO_TICKET);
-  if (!applyContextPolicy(ctx, g_minversion, g_cipherlist, g_ciphersuites)) {
+  if (!applyContextPolicy(ctx, g_minversion, g_cipherlist, g_ciphersuites, g_groups, g_sigalgs)) {
     getLogger()->log("SSLManager", "Failed to apply TLS policy to new context.", LogLevel::ERROR);
   }
   return ctx;
@@ -580,18 +666,15 @@ void SSLManager::setKeyAlgorithm(KeyAlgorithm algo) {
 }
 
 bool SSLManager::isKeyAlgorithmAvailable(KeyAlgorithm algo) {
-  switch (algo) {
-    case KeyAlgorithm::EC_prime256v1:
-      return true;
-    case KeyAlgorithm::SLH_DSA_SHA2_128s:
-    case KeyAlgorithm::ML_DSA_44:
-#if OPENSSL_VERSION_NUMBER >= 0x30500000L
-      return true;
-#else
-      return false;
-#endif
+  if (algo == KeyAlgorithm::EC_prime256v1) {
+    return true;
   }
+#if OPENSSL_VERSION_NUMBER >= 0x30500000L
+  return isPQCKeyAlgorithmTypeAvailable(algo);
+#else
+  (void)algo;
   return false;
+#endif
 }
 
 SSLManager::TLSMinVersion SSLManager::getMinTLSVersion() {
@@ -635,6 +718,46 @@ bool SSLManager::setCipherSuites(const std::string& ciphersuites) {
   g_ciphersuites = ciphersuites;
   if (!applyPolicyToAllContexts()) {
     g_ciphersuites = old;
+    applyPolicyToAllContexts();
+    return false;
+  }
+  return true;
+}
+
+std::string SSLManager::getTLSGroups() {
+  std::lock_guard<std::recursive_mutex> lock(g_lock);
+  return g_groups;
+}
+
+bool SSLManager::setTLSGroups(const std::string& groups) {
+  std::lock_guard<std::recursive_mutex> lock(g_lock);
+  if (!validateTLSGroups(groups)) {
+    return false;
+  }
+  std::string old = g_groups;
+  g_groups = groups;
+  if (!applyPolicyToAllContexts()) {
+    g_groups = old;
+    applyPolicyToAllContexts();
+    return false;
+  }
+  return true;
+}
+
+std::string SSLManager::getTLSSignatureAlgorithms() {
+  std::lock_guard<std::recursive_mutex> lock(g_lock);
+  return g_sigalgs;
+}
+
+bool SSLManager::setTLSSignatureAlgorithms(const std::string& sigalgs) {
+  std::lock_guard<std::recursive_mutex> lock(g_lock);
+  if (!validateTLSSignatureAlgorithms(sigalgs)) {
+    return false;
+  }
+  std::string old = g_sigalgs;
+  g_sigalgs = sigalgs;
+  if (!applyPolicyToAllContexts()) {
+    g_sigalgs = old;
     applyPolicyToAllContexts();
     return false;
   }
@@ -833,6 +956,33 @@ void SSLManager::clearCertKeyPairs() {
 const char* SSLManager::getCipher(SSL* ssl) {
   const SSL_CIPHER* cipher = ssl ? SSL_get_current_cipher(ssl) : nullptr;
   return cipher ? SSL_CIPHER_get_name(cipher) : "";
+}
+
+std::string SSLManager::getTLSGroup(SSL* ssl) {
+  if (!ssl) {
+    return "";
+  }
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+  const char* group = SSL_get0_group_name(ssl);
+  if (group != nullptr) {
+    return group;
+  }
+#endif
+  return "";
+}
+
+std::string SSLManager::getPeerCertificateSignature(SSL* ssl) {
+  if (!ssl) {
+    return "";
+  }
+  X509* cert = SSL_get_peer_certificate(ssl);
+  if (!cert) {
+    return "";
+  }
+  int nid = X509_get_signature_nid(cert);
+  X509_free(cert);
+  const char* name = OBJ_nid2sn(nid);
+  return name != nullptr ? name : "";
 }
 
 std::string SSLManager::version() {

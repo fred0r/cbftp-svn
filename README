@@ -414,6 +414,12 @@ Field summary:
   user interaction. Only applies to API operations, not terminal UI.
 - TLS fingerprint: <value> - The current stored SHA-256 fingerprint of the
   site's TLS certificate (read-only). Set automatically on first connection.
+  Fingerprints are also stored per server-certificate signature algorithm
+  (for example ECDSA-SHA256, ML-DSA-87 or SLH-DSA-SHA2-256s) so that a glftpd
+  server offering both classical and post-quantum certificates can switch
+  certificate types without corrupting the other pinned certificate. A new
+  certificate type on a site that already has a pinned certificate goes
+  through the normal verification/prompt flow.
 - TLS certificate: require valid CA - When enabled, cbftp validates the
   certificate chain against the system CA trust store (e.g. Let's Encrypt)
   and that the certificate's hostname matches the site address. Blocks the
@@ -422,6 +428,13 @@ Field summary:
 - TLS certificate: warn before expiry (days) - Days before expiry to start
   warning. Set to -1 to use the global default (configured in G), or 0 to
   disable expiry warnings entirely. Default: use global (14 days).
+
+TLS CONNECTION INFO
+
+After a successful TLS handshake, cbftp logs the negotiated cipher, TLS
+key-exchange group (when available) and server certificate signature algorithm
+in the connection raw buffer. This makes it possible to confirm ML-KEM key
+exchange and ML-DSA/SLH-DSA certificate selection against a glftpd PQ server.
 
 SSL CAVEATS
 
@@ -582,14 +595,25 @@ Field summary:
   certificate expiry to start warning.
 - Default TLS certificate: allow expired - default setting for new sites.
 - TLS key algorithm - The key algorithm used for cbftp's self-signed
-  certificate. Defaults to EC prime256v1; post-quantum SLH-DSA-SHA2-128s and
-  ML-DSA-44 are optional where supported by the OpenSSL version (3.5+).
+  certificate. Defaults to EC prime256v1. ML-DSA-44/65/87 and the SLH-DSA
+  SHA2/SHAKE variants are optional where supported by the OpenSSL version
+  (3.5+). ML-DSA-87 and SLH-DSA-SHA2-256s are the high-security profiles
+  recommended for glftpd post-quantum setups.
 - Minimum TLS version - Minimum allowed TLS protocol version for client and
   server connections (default: TLS 1.2).
 - TLS cipher list (<=1.2) - Optional OpenSSL cipher list for TLS 1.2 and
   older; empty uses the OpenSSL default.
 - TLS 1.3 ciphersuites - Optional OpenSSL TLS 1.3 ciphersuites; empty uses the
   OpenSSL default.
+- TLS groups - Optional colon-separated OpenSSL key-exchange group preference
+  list for TLS 1.2/1.3; empty uses the OpenSSL default. glftpd post-quantum
+  deployments use names such as SecP384r1MLKEM1024, X25519MLKEM768 or
+  MLKEM1024. ML-KEM groups require TLS 1.3; combine with minimum TLS 1.3 for
+  a pure PQ key-exchange policy, or include classical groups for fallback.
+- TLS signature algorithms - Optional OpenSSL signature-algorithm preference
+  list; empty uses the OpenSSL default. Useful for forcing or disabling
+  ML-DSA/SLH-DSA certificate selection when connecting to a glftpd server that
+  offers multiple certificate types.
 - Default site max idle time (s) - default idle time in seconds for new sites.
 - Local download path - the default download path that cbftp should use for
   download jobs.

@@ -272,11 +272,24 @@ void GlobalOptionsScreen::initialize(unsigned int row, unsigned int col) {
   y++;
   std::shared_ptr<MenuSelectOptionTextArrow> keyalgo = mso.addTextArrow(y++, x, "keyalgorithm", "TLS key algorithm:");
   keyalgo->addOption("EC prime256v1", static_cast<int>(Core::SSLManager::KeyAlgorithm::EC_prime256v1));
-  if (Core::SSLManager::isKeyAlgorithmAvailable(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s)) {
-    keyalgo->addOption("SLH-DSA-SHA2-128s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s));
-  }
   if (Core::SSLManager::isKeyAlgorithmAvailable(Core::SSLManager::KeyAlgorithm::ML_DSA_44)) {
     keyalgo->addOption("ML-DSA-44", static_cast<int>(Core::SSLManager::KeyAlgorithm::ML_DSA_44));
+    keyalgo->addOption("ML-DSA-65", static_cast<int>(Core::SSLManager::KeyAlgorithm::ML_DSA_65));
+    keyalgo->addOption("ML-DSA-87", static_cast<int>(Core::SSLManager::KeyAlgorithm::ML_DSA_87));
+  }
+  if (Core::SSLManager::isKeyAlgorithmAvailable(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s)) {
+    keyalgo->addOption("SLH-DSA-SHA2-128s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s));
+    keyalgo->addOption("SLH-DSA-SHA2-128f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128f));
+    keyalgo->addOption("SLH-DSA-SHA2-192s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_192s));
+    keyalgo->addOption("SLH-DSA-SHA2-192f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_192f));
+    keyalgo->addOption("SLH-DSA-SHA2-256s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_256s));
+    keyalgo->addOption("SLH-DSA-SHA2-256f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_256f));
+    keyalgo->addOption("SLH-DSA-SHAKE-128s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_128s));
+    keyalgo->addOption("SLH-DSA-SHAKE-128f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_128f));
+    keyalgo->addOption("SLH-DSA-SHAKE-192s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_192s));
+    keyalgo->addOption("SLH-DSA-SHAKE-192f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_192f));
+    keyalgo->addOption("SLH-DSA-SHAKE-256s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_256s));
+    keyalgo->addOption("SLH-DSA-SHAKE-256f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_256f));
   }
   keyalgo->setOption(static_cast<int>(Core::SSLManager::getKeyAlgorithm()));
   std::shared_ptr<MenuSelectOptionTextArrow> tlsminver = mso.addTextArrow(y++, x, "tlsminversion", "Minimum TLS version:");
@@ -287,6 +300,8 @@ void GlobalOptionsScreen::initialize(unsigned int row, unsigned int col) {
   tlsminver->setOption(static_cast<int>(Core::SSLManager::getMinTLSVersion()));
   mso.addStringField(y++, x, "tlsciphers", "TLS cipher list (<=1.2):", Core::SSLManager::getCipherList(), false, 46, 512);
   mso.addStringField(y++, x, "tlsciphersuites", "TLS 1.3 ciphersuites:", Core::SSLManager::getCipherSuites(), false, 46, 512);
+  mso.addStringField(y++, x, "tlsgroups", "TLS groups (empty = default):", Core::SSLManager::getTLSGroups(), false, 46, 512);
+  mso.addStringField(y++, x, "tlssigalgs", "TLS signature algorithms:", Core::SSLManager::getTLSSignatureAlgorithms(), false, 46, 512);
   mso.addStringField(y++, x, "defidletime", "Default site max idle time (s):", std::to_string(sm->getDefaultMaxIdleTime()), false);
   y++;
   mso.addStringField(y++, x, "dlpath", "Local download path:", ls->getDownloadPath().toString(), false, 53, 128);
@@ -541,6 +556,12 @@ bool GlobalOptionsScreen::keyPressed(unsigned int ch) {
         }
         else if (identifier == "tlsciphersuites") {
           Core::SSLManager::setCipherSuites(std::static_pointer_cast<MenuSelectOptionTextField>(msoe)->getData());
+        }
+        else if (identifier == "tlsgroups") {
+          Core::SSLManager::setTLSGroups(std::static_pointer_cast<MenuSelectOptionTextField>(msoe)->getData());
+        }
+        else if (identifier == "tlssigalgs") {
+          Core::SSLManager::setTLSSignatureAlgorithms(std::static_pointer_cast<MenuSelectOptionTextField>(msoe)->getData());
         }
         else if (identifier == "defidletime") {
           sm->setDefaultMaxIdleTime(std::stoi(std::static_pointer_cast<MenuSelectOptionTextField>(msoe)->getData()));

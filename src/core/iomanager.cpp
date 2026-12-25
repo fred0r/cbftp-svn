@@ -757,6 +757,24 @@ std::string IOManager::getCipher(int sockid) const {
   return std::string(cipher);
 }
 
+std::string IOManager::getTLSGroup(int sockid) const {
+  std::lock_guard<std::mutex> lock(socketinfomaplock);
+  auto it = socketinfomap.find(sockid);
+  if (it == socketinfomap.end() || it->second.ssl == nullptr) {
+    return "";
+  }
+  return SSLManager::getTLSGroup(it->second.ssl);
+}
+
+std::string IOManager::getTLSCertSignature(int sockid) const {
+  std::lock_guard<std::mutex> lock(socketinfomaplock);
+  auto it = socketinfomap.find(sockid);
+  if (it == socketinfomap.end() || it->second.ssl == nullptr) {
+    return "";
+  }
+  return SSLManager::getPeerCertificateSignature(it->second.ssl);
+}
+
 bool IOManager::getSSLSessionReuse(int sockid) const {
   std::lock_guard<std::mutex> lock(socketinfomaplock);
   auto it = socketinfomap.find(sockid);

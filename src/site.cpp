@@ -103,6 +103,7 @@ Site::Site(const std::string& name) :
   maxtransfertimeseconds(-1),
   maxspreadjobtimeseconds(-1),
   tlsfingerprint(""),
+  tlsfingerprintlegacy(""),
   tlsfingerprintverification(true),
   tlsfingerprintautoretry(false),
   tlsgeneration(0),
@@ -161,6 +162,8 @@ Site::Site(const Site& other) {
   maxspreadjobtimeseconds = other.maxspreadjobtimeseconds;
   freetext = other.freetext;
   tlsfingerprint = other.tlsfingerprint;
+  tlsfingerprintlegacy = other.tlsfingerprintlegacy;
+  tlsfingerprints = other.tlsfingerprints;
   tlsfingerprintverification = other.tlsfingerprintverification;
   tlsfingerprintautoretry = other.tlsfingerprintautoretry;
   tlsgeneration = other.tlsgeneration;
@@ -1081,8 +1084,41 @@ std::string Site::getTLSFingerprint() const {
   return tlsfingerprint;
 }
 
+std::string Site::getTLSFingerprintForType(const std::string& certtype) const {
+  auto it = tlsfingerprints.find(certtype);
+  if (it != tlsfingerprints.end()) {
+    return it->second;
+  }
+  return tlsfingerprintlegacy;
+}
+
+std::string Site::getTLSFingerprintLegacy() const {
+  return tlsfingerprintlegacy;
+}
+
+const std::map<std::string, std::string>& Site::getTLSFingerprints() const {
+  return tlsfingerprints;
+}
+
+bool Site::hasTLSFingerprints() const {
+  return !tlsfingerprints.empty() || !tlsfingerprintlegacy.empty();
+}
+
 void Site::setTLSFingerprint(const std::string& fp) {
   tlsfingerprint = fp;
+  tlsgeneration++;
+}
+
+void Site::setTLSFingerprintLegacy(const std::string& fp) {
+  tlsfingerprintlegacy = fp;
+  tlsgeneration++;
+}
+
+void Site::setTLSFingerprintForType(const std::string& certtype, const std::string& fp) {
+  tlsfingerprints[certtype] = fp;
+  if (tlsfingerprint.empty()) {
+    tlsfingerprint = fp;
+  }
   tlsgeneration++;
 }
 
@@ -1140,7 +1176,9 @@ void Site::setTLSLastExpiryDays(int days) {
   tlslastexpirydays = days;
 }
 
-void Site::updateTLSFingerprint(const std::string& newfp) {
+void Site::updateTLSFingerprint(const std::string& certtype, const std::string& newfp) {
+  tlsfingerprints[certtype] = newfp;
   tlsfingerprint = newfp;
+  tlsgeneration++;
   global->getSettingsLoaderSaver()->saveSettings();
 }

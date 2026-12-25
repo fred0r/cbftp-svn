@@ -25,7 +25,7 @@ void TLSFingerprintPromptScreen::initialize(unsigned int row, unsigned int col,
 void TLSFingerprintPromptScreen::redraw() {
   vv->clear();
   vv->putStr(1, 1, "WARNING: TLS certificate fingerprint has changed for site: " + sitename);
-  vv->putStr(3, 1, "Old fingerprint: " + oldfingerprint);
+  vv->putStr(3, 1, "Old fingerprint: " + (oldfingerprint.empty() ? std::string("(none for this certificate type)") : oldfingerprint));
   vv->putStr(4, 1, "New fingerprint: " + newfingerprint);
   vv->putStr(6, 1, "This could indicate:");
   vv->putStr(7, 1, "  - Certificate renewal (normal)");

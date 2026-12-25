@@ -216,6 +216,12 @@ public:
    */
   std::string getCipher(int sockid) const;
 
+  /* Return the negotiated TLS key-exchange group, or empty if unknown. */
+  std::string getTLSGroup(int sockid) const;
+
+  /* Return the peer leaf certificate signature algorithm name, or empty if unknown. */
+  std::string getTLSCertSignature(int sockid) const;
+
   /* Return whether reusing a previous SSL session will be/was attempted.
    * @param sockid: The socket identifier.
    * @return: true/false

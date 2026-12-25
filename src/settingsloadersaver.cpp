@@ -188,6 +188,12 @@ void SettingsLoaderSaver::loadSettings() {
     else if (!setting.compare("tlsciphersuites")) {
       Core::SSLManager::setCipherSuites(value);
     }
+    else if (!setting.compare("tlsgroups")) {
+      Core::SSLManager::setTLSGroups(value);
+    }
+    else if (!setting.compare("tlssigalgs")) {
+      Core::SSLManager::setTLSSignatureAlgorithms(value);
+    }
   }
 
   dfh->getDataFor("RemoteCommandHandler", &lines);
@@ -595,6 +601,18 @@ void SettingsLoaderSaver::loadSettings() {
   };
   sitehandlers["tlsfp"] = [](Site& site, const std::string& value) {
     site.setTLSFingerprint(value);
+    if (site.getTLSFingerprintLegacy().empty()) {
+      site.setTLSFingerprintLegacy(value);
+    }
+  };
+  sitehandlers["tlsfplegacy"] = [](Site& site, const std::string& value) {
+    site.setTLSFingerprintLegacy(value);
+  };
+  sitehandlers["tlsfpbytype"] = [](Site& site, const std::string& value) {
+    size_t sep = value.find('$');
+    if (sep != std::string::npos) {
+      site.setTLSFingerprintForType(value.substr(0, sep), value.substr(sep + 1));
+    }
   };
   sitehandlers["tlsfpver"] = [](Site& site, const std::string& value) {
     site.setTLSFingerprintVerification(value == "true" || value == "1");
@@ -910,6 +928,8 @@ void SettingsLoaderSaver::saveSettings() {
   dfh->addOutputLine("SSLManager", "tlsminversion=" + std::to_string(static_cast<int>(Core::SSLManager::getMinTLSVersion())));
   dfh->addOutputLine("SSLManager", "tlsciphers=" + Core::SSLManager::getCipherList());
   dfh->addOutputLine("SSLManager", "tlsciphersuites=" + Core::SSLManager::getCipherSuites());
+  dfh->addOutputLine("SSLManager", "tlsgroups=" + Core::SSLManager::getTLSGroups());
+  dfh->addOutputLine("SSLManager", "tlssigalgs=" + Core::SSLManager::getTLSSignatureAlgorithms());
 
   if (global->getRemoteCommandHandler()->isEnabled()) {
     dfh->addOutputLine("RemoteCommandHandler", "udpenable=true");
@@ -1118,6 +1138,10 @@ void SettingsLoaderSaver::saveSettings() {
       std::string tlsfp = site->getTLSFingerprint();
       if (!tlsfp.empty()) {
         dfh->addOutputLine(filetag, name + "$tlsfp=" + tlsfp);
+      }
+      dfh->addOutputLine(filetag, name + "$tlsfplegacy=" + site->getTLSFingerprintLegacy());
+      for (const auto& fpentry : site->getTLSFingerprints()) {
+        dfh->addOutputLine(filetag, name + "$tlsfpbytype=" + fpentry.first + "$" + fpentry.second);
       }
       dfh->addOutputLine(filetag, name + "$tlsfpver=" + (site->getTLSFingerprintVerification() ? "true" : "false"));
       dfh->addOutputLine(filetag, name + "$tlsfpretry=" + (site->getTLSFingerprintAutoRetry() ? "true" : "false"));

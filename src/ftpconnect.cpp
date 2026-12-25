@@ -12,7 +12,7 @@
 #include "proxysession.h"
 #include "proxy.h"
 
-#define WELCOME_TIMEOUT_MSEC 7000
+#define WELCOME_TIMEOUT_MSEC 20000
 
 FTPConnect::FTPConnect(int id, FTPConnectOwner* owner, const Address& addr, Proxy* proxy, bool primary, bool implicittls) :
   id(id),
@@ -98,6 +98,14 @@ void FTPConnect::FDFail(int sockid, const std::string& error) {
 void FTPConnect::FDSSLSuccess(int sockid, const std::string& cipher, const std::string& fingerprint) {
   owner->ftpConnectInfo(id, "[Cipher: " + cipher + "]");
   tlsfingerprint = fingerprint;
+  tlscertsig = global->getIOManager()->getTLSCertSignature(sockid);
+  std::string group = global->getIOManager()->getTLSGroup(sockid);
+  if (!group.empty()) {
+    owner->ftpConnectInfo(id, "[TLS group: " + group + "]");
+  }
+  if (!tlscertsig.empty()) {
+    owner->ftpConnectInfo(id, "[Server certificate: " + tlscertsig + "]");
+  }
 }
 
 int FTPConnect::getId() const {
@@ -115,6 +123,10 @@ Address FTPConnect::getAddress() const {
 
 std::string FTPConnect::getTLSFingerprint() const {
   return tlsfingerprint;
+}
+
+std::string FTPConnect::getTLSCertSignature() const {
+  return tlscertsig;
 }
 
 bool FTPConnect::isPrimary() const {

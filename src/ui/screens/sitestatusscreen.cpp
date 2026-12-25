@@ -103,8 +103,13 @@ vv->putStr(i++, 1, "Download last 24 hours: " + util::parseSize(sizedownday) + "
   if (site->getTLSMode() != TLSMode::NONE) {
     std::string tlsfp = site->getTLSFingerprint();
     if (!tlsfp.empty()) {
-      vv->putStr(i++, 1, "TLS Fingerprint:");
-      vv->putStr(i++, 1, "  " + tlsfp);
+      vv->putStr(i++, 1, "TLS Fingerprints:");
+      if (!site->getTLSFingerprintLegacy().empty()) {
+        vv->putStr(i++, 1, "  legacy: " + site->getTLSFingerprintLegacy());
+      }
+      for (const auto& fpentry : site->getTLSFingerprints()) {
+        vv->putStr(i++, 1, "  " + fpentry.first + ": " + fpentry.second);
+      }
       vv->putStr(i++, 1, "  Verification: " + std::string(site->getTLSFingerprintVerification() ? "Enabled" : "Disabled"));
     }
   }

@@ -226,7 +226,15 @@ void FTPConn::FDDisconnected(int sockid, Core::DisconnectType reason, const std:
 
 void FTPConn::FDSSLSuccess(int sockid, const std::string & cipher, const std::string & fingerprint) {
   printCipher(cipher);
-  handleTLSFingerprint(fingerprint);
+  std::string group = iom->getTLSGroup(sockid);
+  if (!group.empty()) {
+    rawBufWriteLine("[TLS group: " + group + "]");
+  }
+  std::string certsig = iom->getTLSCertSignature(sockid);
+  if (!certsig.empty()) {
+    rawBufWriteLine("[Server certificate: " + certsig + "]");
+  }
+  handleTLSFingerprint(fingerprint, certsig);
   if (state == FTPConnState::AUTH_TLS) {
     doUSER(false);
   }
@@ -236,72 +244,79 @@ void FTPConn::FDSSLSuccess(int sockid, const std::string & cipher, const std::st
   }
 }
 
-void FTPConn::handleTLSFingerprint(const std::string& fingerprint) {
+void FTPConn::handleTLSFingerprint(const std::string& fingerprint, const std::string& certtype) {
   if (site->getTLSMode() == TLSMode::NONE || fingerprint.empty()) {
     return;
   }
+  std::string type = certtype.empty() ? "unknown" : certtype;
   sl->refreshTLSFingerprintCheck();
   if (sl->isTLSFingerprintCheckBlocked()) {
     disconnect();
     return;
   }
-  if (sl->isTLSFingerprintCheckCurrent()) {
-    validateTLSCertificate(fingerprint);
-    return;
-  }
   if (sl->isTLSFingerprintCheckPending()) {
     pendingFingerprint = fingerprint;
+    pendingFingerprintType = type;
     state = FTPConnState::TLS_FINGERPRINT_WAIT;
     return;
   }
 
   sl->startTLSFingerprintCheck();
-  std::string storedfp = site->getTLSFingerprint();
+  std::string storedfp = site->getTLSFingerprintForType(type);
+  bool hadpins = site->hasTLSFingerprints();
+  bool newcerttype = storedfp.empty() && hadpins;
   pendingFingerprint = fingerprint;
+  pendingFingerprintType = type;
   oldFingerprint = storedfp;
 
-  if (storedfp.empty()) {
-    site->updateTLSFingerprint(fingerprint);
+  if (storedfp.empty() && !hadpins) {
+    site->updateTLSFingerprint(type, fingerprint);
     if (rawbuf) {
-      rawBufWriteLine("[TLS fingerprint saved: " + fingerprint + "]");
+      rawBufWriteLine("[TLS fingerprint saved (" + type + "): " + fingerprint + "]");
     }
     global->getEventLog()->log("FTPConn", site->getName() +
-                               ": TLS fingerprint saved: " + fingerprint, Core::LogLevel::INFO);
+                               ": TLS fingerprint saved (" + type + "): " + fingerprint, Core::LogLevel::INFO);
     sl->completeTLSFingerprintCheck();
     sl->resumeTLSFingerprintWaiters(true);
   }
   else if (storedfp == fingerprint) {
     if (rawbuf) {
-      rawBufWriteLine("[TLS fingerprint verified]");
+      rawBufWriteLine("[TLS fingerprint verified (" + type + ")]");
     }
     global->getEventLog()->log("FTPConn", site->getName() +
-                               ": TLS fingerprint verified", Core::LogLevel::DEBUG);
+                               ": TLS fingerprint verified (" + type + ")", Core::LogLevel::DEBUG);
+    if (site->getTLSFingerprints().find(type) == site->getTLSFingerprints().end()) {
+      site->updateTLSFingerprint(type, fingerprint);
+    }
     sl->completeTLSFingerprintCheck();
     sl->resumeTLSFingerprintWaiters(true);
   }
   else {
     bool verification = site->getTLSFingerprintVerification();
     bool auto_retry = shouldAutoRetry();
+    std::string reason = newcerttype ? "NEW CERTIFICATE TYPE" : "FINGERPRINT CHANGED";
+    std::string expected = storedfp.empty() ? "(none)" : storedfp;
 
     if (verification) {
       if (isAPIConnection()) {
         if (auto_retry) {
-          site->updateTLSFingerprint(fingerprint);
+          site->updateTLSFingerprint(type, fingerprint);
           if (rawbuf) {
-            rawBufWriteLine("[TLS fingerprint changed, auto-updated: " + fingerprint + "]");
+            rawBufWriteLine("[TLS " + reason + " (" + type + "), auto-updated: " + fingerprint + "]");
           }
           global->getEventLog()->log("FTPConn", site->getName() +
-                                     ": TLS fingerprint auto-updated: " + fingerprint, Core::LogLevel::WARNING);
+                                     ": TLS " + reason + " (" + type + "), auto-updated: " + fingerprint,
+                                     Core::LogLevel::WARNING);
           sl->completeTLSFingerprintCheck();
           sl->resumeTLSFingerprintWaiters(true);
         }
         else {
           if (rawbuf) {
-            rawBufWriteLine("[TLS FINGERPRINT CHANGED! Expected: " + storedfp + " Got: " + fingerprint + "]");
+            rawBufWriteLine("[TLS " + reason + " (" + type + ")! Expected: " + expected + " Got: " + fingerprint + "]");
           }
           global->getEventLog()->log("FTPConn", site->getName() +
-                                     ": TLS FINGERPRINT CHANGED! Expected: " + storedfp + " Got: " + fingerprint,
-                                     Core::LogLevel::ERROR);
+                                     ": TLS " + reason + " (" + type + ")! Expected: " + expected +
+                                     " Got: " + fingerprint, Core::LogLevel::ERROR);
           sl->fingerprintChangedError(id, site->getName(), storedfp, fingerprint);
           disconnect();
           return;
@@ -309,24 +324,24 @@ void FTPConn::handleTLSFingerprint(const std::string& fingerprint) {
       }
       else {
         if (rawbuf) {
-          rawBufWriteLine("[TLS FINGERPRINT CHANGED! Expected: " + storedfp + " Got: " + fingerprint + "]");
+          rawBufWriteLine("[TLS " + reason + " (" + type + ")! Expected: " + expected + " Got: " + fingerprint + "]");
           rawBufWriteLine("[Connection aborted - user decision required]");
         }
         global->getEventLog()->log("FTPConn", site->getName() +
-                                   ": TLS FINGERPRINT CHANGED! Expected: " + storedfp + " Got: " + fingerprint,
-                                   Core::LogLevel::ERROR);
+                                   ": TLS " + reason + " (" + type + ")! Expected: " + expected +
+                                   " Got: " + fingerprint, Core::LogLevel::ERROR);
         sl->fingerprintPrompt(id, site->getName(), storedfp, fingerprint);
         state = FTPConnState::TLS_FINGERPRINT_PROMPT;
         return;
       }
     }
     else {
-      site->updateTLSFingerprint(fingerprint);
+      site->updateTLSFingerprint(type, fingerprint);
       if (rawbuf) {
-        rawBufWriteLine("[TLS fingerprint changed (verification disabled): " + fingerprint + "]");
+        rawBufWriteLine("[TLS " + reason + " (" + type + "), updated (verification disabled): " + fingerprint + "]");
       }
       global->getEventLog()->log("FTPConn", site->getName() +
-                                  ": TLS fingerprint changed (verification disabled): " + fingerprint,
+                                  ": TLS " + reason + " (" + type + "), updated (verification disabled): " + fingerprint,
                                   Core::LogLevel::WARNING);
       sl->completeTLSFingerprintCheck();
       sl->resumeTLSFingerprintWaiters(true);
@@ -655,7 +670,7 @@ void FTPConn::ftpConnectSuccess(int connectorid, const Address& addr) {
   else {
     std::string fp = connector->getTLSFingerprint();
     if (!fp.empty()) {
-      handleTLSFingerprint(fp);
+      handleTLSFingerprint(fp, connector->getTLSCertSignature());
     }
     if (state == FTPConnState::CONNECTING) {
       doUSER(false);
@@ -1807,7 +1822,7 @@ void FTPConn::resumeAfterFingerprintDecision(bool accept, bool disable_verificat
   
   if (accept) {
     if (site) {
-      site->updateTLSFingerprint(pendingFingerprint);
+      site->updateTLSFingerprint(pendingFingerprintType, pendingFingerprint);
       if (disable_verification) {
         site->setTLSFingerprintVerification(false);
       }
@@ -1839,7 +1854,12 @@ void FTPConn::resumeAfterFingerprintWait(bool accept) {
     disconnect();
     return;
   }
-  if (!validateTLSCertificate(pendingFingerprint)) {
+  state = FTPConnState::AUTH_TLS;
+  handleTLSFingerprint(pendingFingerprint, pendingFingerprintType);
+  if (state == FTPConnState::TLS_FINGERPRINT_WAIT ||
+      state == FTPConnState::TLS_FINGERPRINT_PROMPT ||
+      state == FTPConnState::EXPIRED_CERT_PROMPT ||
+      state == FTPConnState::DISCONNECTED) {
     return;
   }
   doUSER(false);

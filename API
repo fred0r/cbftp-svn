@@ -127,6 +127,10 @@ An example body when POST/PATCH'ing a site:
   "user": "myusername",
   "xdupe": true,
   "tls_fingerprint": "3D:35:C3:CB:18:7D:87:2B:E1:67:BA:26:61:B5:86:93:F9:FC:3E:4B:46:A2:9A:69:C2:EC:A2:6B:97:8A:3D:31",
+  "tls_fingerprints": {
+    "ECDSA-SHA256": "3D:35:C3:CB:18:7D:87:2B:E1:67:BA:26:61:B5:86:93:F9:FC:3E:4B:46:A2:9A:69:C2:EC:A2:6B:97:8A:3D:31",
+    "ML-DSA-87": "AA:BB:..."
+  },
   "tls_fingerprint_verification": true,
   "tls_fingerprint_auto_retry": false,
   "tls_allow_expired": false,
@@ -165,13 +169,21 @@ TLS FINGERPRINT VERIFICATION
 
 When TLS is enabled for a site (tls_mode set to AUTH_TLS or IMPLICIT), cbftp
 verifies SSL certificate fingerprints to detect man-in-the-middle attacks or
-certificate changes. Only the last saved fingerprint is stored (no history).
+certificate changes. Fingerprints are pinned per server-certificate signature
+algorithm (for example ECDSA-SHA256, ML-DSA-87 or SLH-DSA-SHA2-256s) so a
+server offering multiple certificate types does not overwrite another type's
+pin. A legacy single fingerprint is accepted as fallback.
 
 The following fields are available in site responses:
 
   tls_fingerprint               - Current stored SHA-256 fingerprint (read-only)
                                   Format: hex bytes separated by colons
                                   Example: "3D:35:C3:CB:18:7D:87:2B..."
+
+  tls_fingerprints              - Read-only map of stored fingerprints keyed by
+                                  server certificate signature algorithm. The
+                                  special key "legacy" appears when an older
+                                  single fingerprint is still retained.
   
   tls_fingerprint_verification  - Whether fingerprint verification is enabled
                                   Default: true

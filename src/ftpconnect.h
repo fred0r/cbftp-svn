@@ -21,6 +21,7 @@ public:
   Address getAddress() const;
   bool isPrimary() const;
   std::string getTLSFingerprint() const;
+  std::string getTLSCertSignature() const;
   void disengage();
   void tickIntern();
 private:
@@ -33,6 +34,7 @@ private:
   void FDSSLSuccess(int sockid, const std::string& cipher, const std::string& fingerprint) override;
   void proxySessionInit();
   std::string tlsfingerprint;
+  std::string tlscertsig;
   int id;
   FTPConnectOwner * owner;
   unsigned int databuflen;

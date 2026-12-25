@@ -1241,6 +1241,15 @@ void RestApi::handleSiteGet(RestApiCallback* cb, int connrequestid, const http::
   j["tls_mode"] = tlsModeToString(site->getTLSMode());
   j["tls_transfer_policy"] = tlsTransferPolicyToString(site->getSSLTransferPolicy());
   j["tls_fingerprint"] = site->getTLSFingerprint();
+  nlohmann::json tlsfps = nlohmann::json::object();
+  for (const auto& fpentry : site->getTLSFingerprints()) {
+    tlsfps[fpentry.first] = fpentry.second;
+  }
+  if (!site->getTLSFingerprintLegacy().empty() &&
+      site->getTLSFingerprints().find("legacy") == site->getTLSFingerprints().end()) {
+    tlsfps["legacy"] = site->getTLSFingerprintLegacy();
+  }
+  j["tls_fingerprints"] = tlsfps;
   j["tls_fingerprint_verification"] = site->getTLSFingerprintVerification();
   j["tls_fingerprint_auto_retry"] = site->getTLSFingerprintAutoRetry();
   j["tls_allow_expired"] = site->getTLSAllowExpired();
