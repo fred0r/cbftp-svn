@@ -14,7 +14,7 @@
 
 #define WELCOME_TIMEOUT_MSEC 20000
 
-FTPConnect::FTPConnect(int id, FTPConnectOwner* owner, const Address& addr, Proxy* proxy, bool primary, bool implicittls) :
+FTPConnect::FTPConnect(int id, FTPConnectOwner* owner, const Address& addr, Proxy* proxy, bool primary, bool implicittls, const Core::TLSPolicy& tlspolicy) :
   id(id),
   owner(owner),
   databuflen(DATA_BUF_SIZE),
@@ -27,7 +27,8 @@ FTPConnect::FTPConnect(int id, FTPConnectOwner* owner, const Address& addr, Prox
   connected(false),
   welcomereceived(false),
   millisecs(0),
-  implicittls(implicittls)
+  implicittls(implicittls),
+  tlspolicy(tlspolicy)
 {
   interConnect(addr, proxy);
 }
@@ -54,7 +55,7 @@ void FTPConnect::FDInterConnected(int sockid) {
   millisecs = 0;
   owner->ftpConnectInfo(id, "[" + addr.toString() + "][Connection established]");
   if (implicittls) {
-    negotiateSSLConnect();
+    negotiateSSLConnect(-1, tlspolicy);
   }
 }
 

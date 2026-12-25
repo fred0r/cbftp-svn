@@ -101,6 +101,15 @@ vv->putStr(i++, 1, "Download last 24 hours: " + util::parseSize(sizedownday) + "
                    std::to_string(filesdownall) + " files");
   ++i;
   if (site->getTLSMode() != TLSMode::NONE) {
+    if (site->getTLSUseGlobal()) {
+      vv->putStr(i++, 1, "TLS policy: global");
+    }
+    else {
+      std::string minver = site->getTLSMinVersion() < 0 ? "global" : ("TLS 1." + std::to_string(site->getTLSMinVersion()));
+      vv->putStr(i++, 1, "TLS policy: site override (min " + minver +
+                            ", groups: " + (site->getTLSGroups().empty() ? "global" : site->getTLSGroups()) +
+                            ", sigalgs: " + (site->getTLSSignatureAlgorithms().empty() ? "global" : site->getTLSSignatureAlgorithms()) + ")");
+    }
     std::string tlsfp = site->getTLSFingerprint();
     if (!tlsfp.empty()) {
       vv->putStr(i++, 1, "TLS Fingerprints:");

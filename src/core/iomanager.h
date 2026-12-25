@@ -153,6 +153,7 @@ public:
    * an FDSSLSuccess() or an FDDisconnected() event will be produced.
    */
   void negotiateSSLConnect(int sockid);
+  void negotiateSSLConnect(int sockid, const TLSPolicy& policy);
 
   /* Initiate a client-side SSL negotiation on a socket that should reuse
    * session data from a previously stored session.
@@ -162,7 +163,7 @@ public:
    * SSL negotiation will proceed in the background. When it has finished,
    * an FDSSLSuccess() or an FDDisconnected() event will be produced.
    */
-  void negotiateSSLConnect(int sockid, int sessionkey);
+  void negotiateSSLConnect(int sockid, int sessionkey, const TLSPolicy& policy = TLSPolicy());
 
   /* Initiate a client-side SSL negotiation on a socket that should inherit
    * session data from a parent socket.
@@ -172,7 +173,7 @@ public:
    * SSL negotiation will proceed in the background. When it has finished,
    * an FDSSLSuccess() or an FDDisconnected() event will be produced.
    */
-  void negotiateSSLConnectParent(int sockid, int parentsockid);
+  void negotiateSSLConnectParent(int sockid, int parentsockid, const TLSPolicy& policy = TLSPolicy());
 
   /* Initiate a server-side SSL negotiation on a socket.
    * @param sockid: The socket identifier

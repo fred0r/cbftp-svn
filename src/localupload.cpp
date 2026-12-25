@@ -67,7 +67,7 @@ void LocalUpload::FDInterConnected(int sockid) {
   if (ssl) {
     state = LocalTransferState::TLS_HANDSHAKE;
     tm->localInfo("Performing TLS handshake");
-    global->getIOManager()->negotiateSSLConnect(sockid, ftpconn->getSockId());
+    global->getIOManager()->negotiateSSLConnect(sockid, ftpconn->getSockId(), ftpconn->getTLSPolicy());
   }
   else {
     state = LocalTransferState::ESTABLISHED;

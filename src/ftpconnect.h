@@ -6,6 +6,7 @@
 #include "eventreceiverproxyintermediate.h"
 
 #include "address.h"
+#include "core/tlspolicy.h"
 
 class FTPConnectOwner;
 class ProxySession;
@@ -14,7 +15,7 @@ struct Address;
 
 class FTPConnect : public EventReceiverProxyIntermediate {
 public:
-  FTPConnect(int id, FTPConnectOwner* owner, const Address& addr, Proxy* proxy, bool primary, bool implicittls);
+  FTPConnect(int id, FTPConnectOwner* owner, const Address& addr, Proxy* proxy, bool primary, bool implicittls, const Core::TLSPolicy& tlspolicy);
   ~FTPConnect();
   int getId() const;
   int handedOver();
@@ -49,4 +50,5 @@ private:
   bool welcomereceived;
   int millisecs;
   bool implicittls;
+  Core::TLSPolicy tlspolicy;
 };

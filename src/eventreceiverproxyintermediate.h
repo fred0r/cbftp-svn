@@ -4,6 +4,7 @@
 
 #include "core/eventreceiver.h"
 #include "core/types.h"
+#include "core/tlspolicy.h"
 
 #include "address.h"
 
@@ -25,7 +26,7 @@ public:
 protected:
   int interConnect(const Address& addr, Proxy* proxy = nullptr, bool listenimmediately = true);
   int interListen(Core::AddressFamily addrfam, Proxy* proxy = nullptr, int parentsockid = -1, bool listenimmediately = true);
-  void negotiateSSLConnect(int parentsockid = -1);
+  void negotiateSSLConnect(int parentsockid = -1, const Core::TLSPolicy& policy = Core::TLSPolicy());
   int sockid;
 private:
   void FDConnecting(int sockid, const std::string& addr) final override;

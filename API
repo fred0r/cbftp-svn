@@ -121,6 +121,10 @@ An example body when POST/PATCH'ing a site:
   "stay_logged_in": false,
   "tls_mode": "AUTH_TLS",              // (NONE/AUTH_TLS/IMPLICIT)
   "tls_transfer_policy": "PREFER_OFF", // (ALWAYS_OFF/PREFER_OFF/...)
+  "tls_use_global": true,              // use global TLS policy from G
+  "tls_min_version": -1,               // -1 = global, 0=TLS1.0, 1=TLS1.1, 2=TLS1.2, 3=TLS1.3
+  "tls_groups": "",                    // empty = global; e.g. "MLKEM1024:SecP384r1MLKEM1024"
+  "tls_sigalgs": "",                   // empty = global; e.g. "ML-DSA-87"
   "transfer_protocol": "IPV4_ONLY",    // (IPV4_ONLY/PREFER_IPV4/...)
   "transfer_source_policy": "ALLOW",   // (ALLOW/BLOCK)
   "transfer_target_policy": "BLOCK",   
@@ -164,6 +168,28 @@ their default values. Example:
 
 - Delete a site
     DELETE /sites/SITE1
+
+PER-SITE TLS POLICY
+
+Each site can either use the global TLS policy (tls_use_global=true, default)
+or override it for that site:
+
+  tls_use_global   - Whether the site inherits the global TLS policy
+  tls_min_version  - Minimum TLS protocol version: -1 (inherit), 0 (TLS 1.0),
+                     1 (TLS 1.1), 2 (TLS 1.2), 3 (TLS 1.3)
+  tls_groups       - OpenSSL key-exchange group list override. Empty string
+                     inherits the global group list. Example PQ setup:
+                     "MLKEM1024:SecP384r1MLKEM1024"; classical:
+                     "X25519:secp256r1:secp384r1"
+  tls_sigalgs      - OpenSSL signature-algorithm list override. Empty string
+                     inherits the global list. Example PQ certificate:
+                     "ML-DSA-87" or "SLH-DSA-SHA2-256s"; classical:
+                     "ECDSA+SHA256"
+
+When tls_use_global is false, tls_min_version is applied explicitly and
+non-empty tls_groups/tls_sigalgs override the corresponding global values on
+that site's TLS connections only. This allows a strict PQ site and a
+classical/non-PQ site to be used at the same time.
 
 TLS FINGERPRINT VERIFICATION
 

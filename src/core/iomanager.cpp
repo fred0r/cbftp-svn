@@ -522,10 +522,14 @@ void IOManager::adopt(EventReceiver* er, int sockid) {
 }
 
 void IOManager::negotiateSSLConnect(int sockid) {
-  negotiateSSLConnect(sockid, -1);
+  negotiateSSLConnect(sockid, -1, TLSPolicy());
 }
 
-void IOManager::negotiateSSLConnect(int sockid, int sessionkey) {
+void IOManager::negotiateSSLConnect(int sockid, const TLSPolicy& policy) {
+  negotiateSSLConnect(sockid, -1, policy);
+}
+
+void IOManager::negotiateSSLConnect(int sockid, int sessionkey, const TLSPolicy& policy) {
   std::lock_guard<std::mutex> lock(socketinfomaplock);
   auto it = socketinfomap.find(sockid);
   if (it != socketinfomap.end() &&
@@ -533,6 +537,7 @@ void IOManager::negotiateSSLConnect(int sockid, int sessionkey) {
   {
     it->second.type = SocketType::TCP_SSL_NEG_CONNECT;
     it->second.sessionkey = sessionkey;
+    it->second.tlspolicy = policy;
     if (it->second.listenimmediately) {
       setPollWrite(it->second);
     }
@@ -542,7 +547,7 @@ void IOManager::negotiateSSLConnect(int sockid, int sessionkey) {
   }
 }
 
-void IOManager::negotiateSSLConnectParent(int sockid, int parentsockid) {
+void IOManager::negotiateSSLConnectParent(int sockid, int parentsockid, const TLSPolicy& policy) {
   std::lock_guard<std::mutex> lock(socketinfomaplock);
   auto it = socketinfomap.find(sockid);
   if (it != socketinfomap.end() &&
@@ -550,6 +555,7 @@ void IOManager::negotiateSSLConnectParent(int sockid, int parentsockid) {
   {
     it->second.type = SocketType::TCP_SSL_NEG_CONNECT;
     it->second.parentid = parentsockid;
+    it->second.tlspolicy = policy;
     if (it->second.listenimmediately) {
       setPollWrite(it->second);
     }
@@ -1132,6 +1138,16 @@ void IOManager::handleTCPSSLNegotiationOut(SocketInfo& socketinfo) {
     return;
   }
   SSL_set_mode(ssl, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
+  if (socketinfo.type == SocketType::TCP_SSL_NEG_CONNECT &&
+      !SSLManager::applyTLSPolicyToSSL(ssl, socketinfo.tlspolicy)) {
+    SSL_free(ssl);
+    if (!socketinfo.closing) {
+      workmanager.dispatchEventDisconnected(socketinfo.receiver, socketinfo.id, DisconnectType::ERROR,
+                                             "Failed to apply site TLS policy", socketinfo.prio);
+    }
+    closeSocketIntern(socketinfo.id);
+    return;
+  }
   socketinfo.ssl = ssl;
   SSL_set_fd(ssl, socketinfo.fd);
   if (socketinfo.parentid != -1) {
@@ -1144,8 +1160,9 @@ void IOManager::handleTCPSSLNegotiationOut(SocketInfo& socketinfo) {
     auto it = sessions.find(socketinfo.sessionkey);
     if (it != sessions.end()) {
       int ret = SSL_set_session(ssl, it->second);
-      (void)(ret); // unused
-      assert(ret == 1);
+      if (ret != 1) {
+        ERR_clear_error();
+      }
     }
   }
   int ret = -1;

@@ -12,6 +12,7 @@
 #include "datablock.h"
 #include "prio.h"
 #include "types.h"
+#include "tlspolicy.h"
 
 struct addrinfo;
 
@@ -73,6 +74,7 @@ public:
   bool listenimmediately;
   bool closing;
   int sessionkey;
+  TLSPolicy tlspolicy;
 };
 
 } // namespace Core

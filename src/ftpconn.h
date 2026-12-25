@@ -6,6 +6,7 @@
 
 #include "core/eventreceiver.h"
 #include "core/types.h"
+#include "core/tlspolicy.h"
 #include "address.h"
 #include "ftpconnectowner.h"
 #include "path.h"
@@ -278,6 +279,7 @@ bool xduperun;
     void unsetRawBufferCallback();
 const std::list<std::string> & getXDUPEList() const;
   Proxy* getDataProxy() const;
+  Core::TLSPolicy getTLSPolicy() const;
   void debugPrint(const std::string& text);
   void resumeAfterFingerprintDecision(bool accept, bool disable_verification);
   void resumeAfterFingerprintWait(bool accept);

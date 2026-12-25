@@ -161,7 +161,7 @@ void FTPConn::login() {
   currentpath = "/";
   state = FTPConnState::CONNECTING;
   clearConnectors();
-  connectors.push_back(std::make_shared<FTPConnect>(nextconnectorid++, this, site->getAddress(), getProxy(), true, site->getTLSMode() == TLSMode::IMPLICIT));
+  connectors.push_back(std::make_shared<FTPConnect>(nextconnectorid++, this, site->getAddress(), getProxy(), true, site->getTLSMode() == TLSMode::IMPLICIT, site->getTLSPolicy()));
   ticker = 0;
   global->getTickPoke()->startPoke(this, "FTPConn", FTPCONN_TICK_INTERVAL, 0);
 }
@@ -172,7 +172,7 @@ void FTPConn::connectAllAddresses() {
   Proxy * proxy = getProxy();
   for (std::list<Address>::const_iterator it = addresses.begin(); it != addresses.end(); it++) {
     if (it == addresses.begin()) continue; // first one is already connected
-    connectors.push_back(std::make_shared<FTPConnect>(nextconnectorid++, this, *it, proxy, false, site->getTLSMode() == TLSMode::IMPLICIT));
+    connectors.push_back(std::make_shared<FTPConnect>(nextconnectorid++, this, *it, proxy, false, site->getTLSMode() == TLSMode::IMPLICIT, site->getTLSPolicy()));
   }
 }
 
@@ -186,6 +186,10 @@ Proxy* FTPConn::getProxy() const {
     proxy = global->getProxyManager()->getDefaultProxy();
   }
   return proxy;
+}
+
+Core::TLSPolicy FTPConn::getTLSPolicy() const {
+  return site->getTLSPolicy();
 }
 
 Proxy* FTPConn::getDataProxy() const {
@@ -738,7 +742,7 @@ void FTPConn::sendEcho(const std::string & data) {
 
 void FTPConn::AUTHTLSResponse() {
   if (databufcode == 234) {
-    iom->negotiateSSLConnect(sockid);
+    iom->negotiateSSLConnect(sockid, site->getTLSPolicy());
   }
   else {
     rawBufWriteLine("[Unknown response]");

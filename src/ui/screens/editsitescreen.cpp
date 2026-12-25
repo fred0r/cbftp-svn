@@ -14,6 +14,7 @@
 #include "../../util.h"
 #include "../../settingsloadersaver.h"
 #include "../../transferprotocol.h"
+#include "../../core/sslmanager.h"
 
 #include "../ui.h"
 #include "../menuselectoptionelement.h"
@@ -198,6 +199,22 @@ void EditSiteScreen::initialize(unsigned int row, unsigned int col, const std::s
   std::shared_ptr<MenuSelectOptionCheckBox> tlsrequirevalid = mso.addCheckBox(y++, x, "tlsrequirevalid", "TLS certificate: require valid CA:", this->site->getRequireValidCert());
   mso.addStringField(y++, x, "tlsexpirywarn", "TLS certificate: warn before expiry (days):", std::to_string(this->site->getTLSExpiryWarn()), false, 4);
   mso.addCheckBox(y++, x, "tlsallowexpired", "TLS certificate: allow expired:", this->site->getTLSAllowExpired());
+  bool tlsuseglobal = this->site->getTLSUseGlobal();
+  std::shared_ptr<MenuSelectOptionCheckBox> tlsuseglobalbox = mso.addCheckBox(y++, x, "tlsuseglobal", "TLS: use global policy:", tlsuseglobal);
+  int minversion = this->site->getTLSMinVersion();
+  if (minversion < 0) {
+    minversion = static_cast<int>(Core::SSLManager::getMinTLSVersion());
+  }
+  std::shared_ptr<MenuSelectOptionTextArrow> tlsminver = mso.addTextArrow(y++, x, "tlsminversion", "TLS: minimum version:");
+  tlsminver->addOption("TLS 1.0", 0);
+  tlsminver->addOption("TLS 1.1", 1);
+  tlsminver->addOption("TLS 1.2", 2);
+  tlsminver->addOption("TLS 1.3", 3);
+  tlsminver->setOption(minversion);
+  std::string sitegroups = tlsuseglobal ? Core::SSLManager::getTLSGroups() : this->site->getTLSGroups();
+  std::string sitesigalgs = tlsuseglobal ? Core::SSLManager::getTLSSignatureAlgorithms() : this->site->getTLSSignatureAlgorithms();
+  mso.addStringField(y++, x, "tlsgroups", "TLS: groups (empty=global):", sitegroups, false, 64, 512);
+  mso.addStringField(y++, x, "tlssigalgs", "TLS: sigalgs (empty=global):", sitesigalgs, false, 64, 512);
   std::string fp = this->site->getTLSFingerprint();
   if (fp.empty()) {
     fp = "(none)";
@@ -558,6 +575,38 @@ bool EditSiteScreen::keyPressed(unsigned int ch) {
       };
       sitehandlers["tlsallowexpired"] = [](Site& site, const std::shared_ptr<MenuSelectOptionElement>& element) {
         site.setTLSAllowExpired(uiCheckBoxValue(element));
+        return true;
+      };
+      sitehandlers["tlsuseglobal"] = [](Site& site, const std::shared_ptr<MenuSelectOptionElement>& element) {
+        site.setTLSUseGlobal(uiCheckBoxValue(element));
+        return true;
+      };
+      sitehandlers["tlsminversion"] = [](Site& site, const std::shared_ptr<MenuSelectOptionElement>& element) {
+        if (!site.getTLSUseGlobal()) {
+          site.setTLSMinVersion(uiArrowValue(element));
+        }
+        return true;
+      };
+      sitehandlers["tlsgroups"] = [this](Site& site, const std::shared_ptr<MenuSelectOptionElement>& element) {
+        if (!site.getTLSUseGlobal()) {
+          std::string groups = util::trim(uiFieldValue(element));
+          if (!Core::SSLManager::isValidTLSGroups(groups)) {
+            ui->goInfo("Invalid TLS groups list.");
+            return false;
+          }
+          site.setTLSGroups(groups);
+        }
+        return true;
+      };
+      sitehandlers["tlssigalgs"] = [this](Site& site, const std::shared_ptr<MenuSelectOptionElement>& element) {
+        if (!site.getTLSUseGlobal()) {
+          std::string sigalgs = util::trim(uiFieldValue(element));
+          if (!Core::SSLManager::isValidTLSSignatureAlgorithms(sigalgs)) {
+            ui->goInfo("Invalid TLS signature algorithms list.");
+            return false;
+          }
+          site.setTLSSignatureAlgorithms(sigalgs);
+        }
         return true;
       };
       sitehandlers["tlsfp"] = [this](Site& site, const std::shared_ptr<MenuSelectOptionElement>& element) {

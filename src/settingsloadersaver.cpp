@@ -411,6 +411,21 @@ void SettingsLoaderSaver::loadSettings() {
   sitehandlers["tlsmode"] = [](Site& site, const std::string& value) {
     site.setTLSMode(static_cast<TLSMode>(std::stoi(value)));
   };
+  sitehandlers["tlsuseglobal"] = [](Site& site, const std::string& value) {
+    site.setTLSUseGlobal(value == "true" || value == "1");
+  };
+  sitehandlers["tlsminversion"] = [](Site& site, const std::string& value) {
+    int version = std::stoi(value);
+    if (version >= -1 && version <= 3) {
+      site.setTLSMinVersion(version);
+    }
+  };
+  sitehandlers["tlsgroups"] = [](Site& site, const std::string& value) {
+    site.setTLSGroups(value);
+  };
+  sitehandlers["tlssigalgs"] = [](Site& site, const std::string& value) {
+    site.setTLSSignatureAlgorithms(value);
+  };
   sitehandlers["sslfxpforced"] = [](Site& site, const std::string& value) {
     if (value == "true") site.setSSLTransferPolicy(SITE_SSL_ALWAYS_ON);
   };
@@ -1022,6 +1037,10 @@ void SettingsLoaderSaver::saveSettings() {
       dfh->addOutputLine(filetag, name + "$maxdntransferjob2=" + std::to_string(site->getInternMaxDownTransferJob()));
       dfh->addOutputLine(filetag, name + "$idletime=" + std::to_string(site->getMaxIdleTime()));
       dfh->addOutputLine(filetag, name + "$tlsmode=" + std::to_string(static_cast<int>(site->getTLSMode())));
+      dfh->addOutputLine(filetag, name + "$tlsuseglobal=" + (site->getTLSUseGlobal() ? "true" : "false"));
+      dfh->addOutputLine(filetag, name + "$tlsminversion=" + std::to_string(site->getTLSMinVersion()));
+      dfh->addOutputLine(filetag, name + "$tlsgroups=" + site->getTLSGroups());
+      dfh->addOutputLine(filetag, name + "$tlssigalgs=" + site->getTLSSignatureAlgorithms());
       dfh->addOutputLine(filetag, name + "$ssltransfer=" + std::to_string(site->getSSLTransferPolicy()));
       dfh->addOutputLine(filetag, name + "$transferprotocol=" + std::to_string(static_cast<int>(site->getTransferProtocol())));
       if (!site->supportsSSCN()) dfh->addOutputLine(filetag, name + "$sscn=false");

@@ -7,6 +7,7 @@
 #include <openssl/ssl.h>
 
 #include "types.h"
+#include "tlspolicy.h"
 
 namespace Core {
 
@@ -69,6 +70,10 @@ public:
   static bool setTLSGroups(const std::string& groups);
   static std::string getTLSSignatureAlgorithms();
   static bool setTLSSignatureAlgorithms(const std::string& sigalgs);
+
+  static bool isValidTLSGroups(const std::string& groups);
+  static bool isValidTLSSignatureAlgorithms(const std::string& sigalgs);
+  static bool applyTLSPolicyToSSL(SSL* ssl, const TLSPolicy& policy);
 
 private:
   static KeyAlgorithm keyalgorithm;

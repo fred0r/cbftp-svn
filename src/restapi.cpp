@@ -923,6 +923,30 @@ void updateSite(std::shared_ptr<Site>& site, nlohmann::json jsondata, bool add) 
   sitehandlers["proxy_name"] = [](Site& site, const nlohmann::json& value) {
     site.setProxy(value);
   };
+  sitehandlers["tls_use_global"] = [](Site& site, const nlohmann::json& value) {
+    site.setTLSUseGlobal(value.get<bool>());
+  };
+  sitehandlers["tls_min_version"] = [](Site& site, const nlohmann::json& value) {
+    int version = value.get<int>();
+    if (version < -1 || version > 3) {
+      throw std::invalid_argument("tls_min_version must be -1 (global) or 0-3");
+    }
+    site.setTLSMinVersion(version);
+  };
+  sitehandlers["tls_groups"] = [](Site& site, const nlohmann::json& value) {
+    std::string groups = value.get<std::string>();
+    if (!Core::SSLManager::isValidTLSGroups(groups)) {
+      throw std::invalid_argument("Invalid TLS groups list");
+    }
+    site.setTLSGroups(groups);
+  };
+  sitehandlers["tls_sigalgs"] = [](Site& site, const nlohmann::json& value) {
+    std::string sigalgs = value.get<std::string>();
+    if (!Core::SSLManager::isValidTLSSignatureAlgorithms(sigalgs)) {
+      throw std::invalid_argument("Invalid TLS signature algorithms list");
+    }
+    site.setTLSSignatureAlgorithms(sigalgs);
+  };
   sitehandlers["tls_fingerprint_verification"] = [](Site& site, const nlohmann::json& value) {
     site.setTLSFingerprintVerification(value);
   };
@@ -1240,6 +1264,10 @@ void RestApi::handleSiteGet(RestApiCallback* cb, int connrequestid, const http::
   j["list_command"] = listCommandToString(site->getListCommand());
   j["tls_mode"] = tlsModeToString(site->getTLSMode());
   j["tls_transfer_policy"] = tlsTransferPolicyToString(site->getSSLTransferPolicy());
+  j["tls_use_global"] = site->getTLSUseGlobal();
+  j["tls_min_version"] = site->getTLSMinVersion();
+  j["tls_groups"] = site->getTLSGroups();
+  j["tls_sigalgs"] = site->getTLSSignatureAlgorithms();
   j["tls_fingerprint"] = site->getTLSFingerprint();
   nlohmann::json tlsfps = nlohmann::json::object();
   for (const auto& fpentry : site->getTLSFingerprints()) {

@@ -102,6 +102,10 @@ Site::Site(const std::string& name) :
   stayloggedin(false),
   maxtransfertimeseconds(-1),
   maxspreadjobtimeseconds(-1),
+  tlsuseglobal(true),
+  tlsminversion(-1),
+  tlsgroups(""),
+  tlssigalgs(""),
   tlsfingerprint(""),
   tlsfingerprintlegacy(""),
   tlsfingerprintverification(true),
@@ -161,6 +165,10 @@ Site::Site(const Site& other) {
   maxtransfertimeseconds = other.maxtransfertimeseconds;
   maxspreadjobtimeseconds = other.maxspreadjobtimeseconds;
   freetext = other.freetext;
+  tlsuseglobal = other.tlsuseglobal;
+  tlsminversion = other.tlsminversion;
+  tlsgroups = other.tlsgroups;
+  tlssigalgs = other.tlssigalgs;
   tlsfingerprint = other.tlsfingerprint;
   tlsfingerprintlegacy = other.tlsfingerprintlegacy;
   tlsfingerprints = other.tlsfingerprints;
@@ -1078,6 +1086,47 @@ std::string Site::getFreeText() const {
 
 void Site::setFreeText(const std::string& freetext) {
   this->freetext = freetext;
+}
+
+bool Site::getTLSUseGlobal() const {
+  return tlsuseglobal;
+}
+
+void Site::setTLSUseGlobal(bool useglobal) {
+  tlsuseglobal = useglobal;
+}
+
+int Site::getTLSMinVersion() const {
+  return tlsminversion;
+}
+
+void Site::setTLSMinVersion(int version) {
+  tlsminversion = version;
+}
+
+std::string Site::getTLSGroups() const {
+  return tlsgroups;
+}
+
+void Site::setTLSGroups(const std::string& groups) {
+  tlsgroups = groups;
+}
+
+std::string Site::getTLSSignatureAlgorithms() const {
+  return tlssigalgs;
+}
+
+void Site::setTLSSignatureAlgorithms(const std::string& sigalgs) {
+  tlssigalgs = sigalgs;
+}
+
+Core::TLSPolicy Site::getTLSPolicy() const {
+  Core::TLSPolicy policy;
+  policy.useglobal = tlsuseglobal;
+  policy.minversion = tlsminversion;
+  policy.groups = tlsgroups;
+  policy.sigalgs = tlssigalgs;
+  return policy;
 }
 
 std::string Site::getTLSFingerprint() const {

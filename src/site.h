@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "address.h"
+#include "core/tlspolicy.h"
 #include "path.h"
 #include "skiplist.h"
 #include "statistics.h"
@@ -122,6 +123,10 @@ private:
 int maxtransfertimeseconds;
   int maxspreadjobtimeseconds;
   std::string freetext;
+  bool tlsuseglobal;
+  int tlsminversion;
+  std::string tlsgroups;
+  std::string tlssigalgs;
   std::string tlsfingerprint;
   std::string tlsfingerprintlegacy;
   std::map<std::string, std::string> tlsfingerprints;
@@ -297,6 +302,15 @@ int maxtransfertimeseconds;
   void setMaxSpreadJobTimeSeconds(int seconds);
   std::string getFreeText() const;
   void setFreeText(const std::string& freetext);
+  bool getTLSUseGlobal() const;
+  void setTLSUseGlobal(bool useglobal);
+  int getTLSMinVersion() const;
+  void setTLSMinVersion(int version);
+  std::string getTLSGroups() const;
+  void setTLSGroups(const std::string& groups);
+  std::string getTLSSignatureAlgorithms() const;
+  void setTLSSignatureAlgorithms(const std::string& sigalgs);
+  Core::TLSPolicy getTLSPolicy() const;
   std::string getTLSFingerprint() const;
   std::string getTLSFingerprintForType(const std::string& certtype) const;
   std::string getTLSFingerprintLegacy() const;

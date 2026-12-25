@@ -192,11 +192,11 @@ void EventReceiverProxyIntermediate::proxySessionInit() {
   }
 }
 
-void EventReceiverProxyIntermediate::negotiateSSLConnect(int parentsockid) {
+void EventReceiverProxyIntermediate::negotiateSSLConnect(int parentsockid, const Core::TLSPolicy& policy) {
   if (parentsockid == -1) {
-    global->getIOManager()->negotiateSSLConnect(sockid);
+    global->getIOManager()->negotiateSSLConnect(sockid, policy);
   }
   else {
-    global->getIOManager()->negotiateSSLConnectParent(sockid, parentsockid);
+    global->getIOManager()->negotiateSSLConnectParent(sockid, parentsockid, policy);
   }
 }

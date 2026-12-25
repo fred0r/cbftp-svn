@@ -405,6 +405,21 @@ Field summary:
     for transfer jobs, and also the default number of slots to use when
     starting them ("Normal" uses the regular download slot count).
 - TLS Transfers: The security behavior for transfers to/from this site.
+- TLS: use global policy - When enabled (default), this site uses the global
+  TLS minimum version, groups and signature algorithms configured in G.
+  Uncheck to override them for this site only.
+- TLS: minimum version - Per-site minimum TLS version when the global policy
+  is not used. For example set TLS 1.3 for a strict PQ site while keeping
+  non-PQ sites on TLS 1.2.
+- TLS: groups - Per-site TLS key-exchange groups when the global policy is
+  not used. Empty inherits the global value. Example PQ value:
+  "MLKEM1024:SecP384r1MLKEM1024"; example classical fallback:
+  "X25519:secp256r1:secp384r1".
+- TLS: sigalgs - Per-site signature algorithm list when the global policy is
+  not used. Empty inherits the global value. Use "ML-DSA-87" or
+  "SLH-DSA-SHA2-256s" to force a glftpd PQ certificate type, or a classical
+  list such as "ECDSA+SHA256" for non-PQ servers when a PQ algorithm is
+  configured globally.
 - TLS fingerprint: verification - Enable/disable TLS certificate fingerprint
   verification. When enabled, the first connection's fingerprint is saved and
   verified on all subsequent connections. Disabling reduces security but allows

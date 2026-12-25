@@ -753,6 +753,90 @@ bool SSLManager::setTLSSignatureAlgorithms(const std::string& sigalgs) {
   return true;
 }
 
+bool SSLManager::isValidTLSGroups(const std::string& groups) {
+  return validateTLSGroups(groups);
+}
+
+bool SSLManager::isValidTLSSignatureAlgorithms(const std::string& sigalgs) {
+  return validateTLSSignatureAlgorithms(sigalgs);
+}
+
+bool SSLManager::applyTLSPolicyToSSL(SSL* ssl, const TLSPolicy& policy) {
+  if (!ssl || policy.useglobal) {
+    return true;
+  }
+  if (policy.minversion >= 0) {
+    int minproto = TLS1_VERSION;
+    switch (policy.minversion) {
+      case 0:
+        minproto = TLS1_VERSION;
+        break;
+      case 1:
+        minproto = TLS1_1_VERSION;
+        break;
+      case 2:
+        minproto = TLS1_2_VERSION;
+        break;
+      case 3:
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+        minproto = TLS1_3_VERSION;
+#else
+        getLogger()->log("SSLManager", "TLS 1.3 minimum is not supported by this OpenSSL version.", LogLevel::ERROR);
+        return false;
+#endif
+        break;
+      default:
+        getLogger()->log("SSLManager", "Invalid per-site minimum TLS version.", LogLevel::ERROR);
+        return false;
+    }
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+    if (SSL_set_min_proto_version(ssl, minproto) != 1) {
+      getLogger()->log("SSLManager", "SSL_set_min_proto_version failed for site TLS policy: " + SSLErrors(), LogLevel::ERROR);
+      return false;
+    }
+#else
+    if (minproto == TLS1_3_VERSION) {
+      getLogger()->log("SSLManager", "TLS 1.3 minimum is not supported by this OpenSSL version.", LogLevel::ERROR);
+      return false;
+    }
+    long options = 0;
+    if (policy.minversion > 0) options |= SSL_OP_NO_TLSv1;
+#ifdef SSL_OP_NO_TLSv1_1
+    if (policy.minversion > 1) options |= SSL_OP_NO_TLSv1_1;
+#endif
+#ifdef SSL_OP_NO_TLSv1_2
+    if (policy.minversion > 2) options |= SSL_OP_NO_TLSv1_2;
+#endif
+    SSL_set_options(ssl, options);
+#endif
+  }
+  if (!policy.groups.empty()) {
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+    if (SSL_set1_groups_list(ssl, policy.groups.c_str()) <= 0) {
+      getLogger()->log("SSLManager", "SSL_set1_groups_list failed for site TLS policy '" + policy.groups + "': " + SSLErrors(),
+                       LogLevel::ERROR);
+      return false;
+    }
+#else
+    getLogger()->log("SSLManager", "TLS groups are not supported by this OpenSSL version.", LogLevel::ERROR);
+    return false;
+#endif
+  }
+  if (!policy.sigalgs.empty()) {
+#if OPENSSL_VERSION_NUMBER >= 0x10002000L
+    if (SSL_set1_sigalgs_list(ssl, policy.sigalgs.c_str()) <= 0) {
+      getLogger()->log("SSLManager", "SSL_set1_sigalgs_list failed for site TLS policy '" + policy.sigalgs + "': " + SSLErrors(),
+                       LogLevel::ERROR);
+      return false;
+    }
+#else
+    getLogger()->log("SSLManager", "TLS signature algorithms are not supported by this OpenSSL version.", LogLevel::ERROR);
+    return false;
+#endif
+  }
+  return true;
+}
+
 void SSLManager::init() {
   std::lock_guard<std::recursive_mutex> lock(g_lock);
   if (g_initialized) {
