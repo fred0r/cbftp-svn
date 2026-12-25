@@ -317,19 +317,8 @@ int keyAlgorithmToEVPType(SSLManager::KeyAlgorithm algo) {
   switch (algo) {
     case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s: return EVP_PKEY_SLH_DSA_SHA2_128S;
     case SSLManager::KeyAlgorithm::ML_DSA_44: return EVP_PKEY_ML_DSA_44;
-    case SSLManager::KeyAlgorithm::ML_DSA_65: return EVP_PKEY_ML_DSA_65;
     case SSLManager::KeyAlgorithm::ML_DSA_87: return EVP_PKEY_ML_DSA_87;
-    case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128f: return EVP_PKEY_SLH_DSA_SHA2_128F;
-    case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_192s: return EVP_PKEY_SLH_DSA_SHA2_192S;
-    case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_192f: return EVP_PKEY_SLH_DSA_SHA2_192F;
     case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_256s: return EVP_PKEY_SLH_DSA_SHA2_256S;
-    case SSLManager::KeyAlgorithm::SLH_DSA_SHA2_256f: return EVP_PKEY_SLH_DSA_SHA2_256F;
-    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_128s: return EVP_PKEY_SLH_DSA_SHAKE_128S;
-    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_128f: return EVP_PKEY_SLH_DSA_SHAKE_128F;
-    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_192s: return EVP_PKEY_SLH_DSA_SHAKE_192S;
-    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_192f: return EVP_PKEY_SLH_DSA_SHAKE_192F;
-    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_256s: return EVP_PKEY_SLH_DSA_SHAKE_256S;
-    case SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_256f: return EVP_PKEY_SLH_DSA_SHAKE_256F;
     default: return NID_undef;
   }
 }

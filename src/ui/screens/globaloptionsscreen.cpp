@@ -274,22 +274,15 @@ void GlobalOptionsScreen::initialize(unsigned int row, unsigned int col) {
   keyalgo->addOption("EC prime256v1", static_cast<int>(Core::SSLManager::KeyAlgorithm::EC_prime256v1));
   if (Core::SSLManager::isKeyAlgorithmAvailable(Core::SSLManager::KeyAlgorithm::ML_DSA_44)) {
     keyalgo->addOption("ML-DSA-44", static_cast<int>(Core::SSLManager::KeyAlgorithm::ML_DSA_44));
-    keyalgo->addOption("ML-DSA-65", static_cast<int>(Core::SSLManager::KeyAlgorithm::ML_DSA_65));
+  }
+  if (Core::SSLManager::isKeyAlgorithmAvailable(Core::SSLManager::KeyAlgorithm::ML_DSA_87)) {
     keyalgo->addOption("ML-DSA-87", static_cast<int>(Core::SSLManager::KeyAlgorithm::ML_DSA_87));
   }
   if (Core::SSLManager::isKeyAlgorithmAvailable(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s)) {
     keyalgo->addOption("SLH-DSA-SHA2-128s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128s));
-    keyalgo->addOption("SLH-DSA-SHA2-128f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_128f));
-    keyalgo->addOption("SLH-DSA-SHA2-192s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_192s));
-    keyalgo->addOption("SLH-DSA-SHA2-192f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_192f));
+  }
+  if (Core::SSLManager::isKeyAlgorithmAvailable(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_256s)) {
     keyalgo->addOption("SLH-DSA-SHA2-256s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_256s));
-    keyalgo->addOption("SLH-DSA-SHA2-256f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHA2_256f));
-    keyalgo->addOption("SLH-DSA-SHAKE-128s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_128s));
-    keyalgo->addOption("SLH-DSA-SHAKE-128f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_128f));
-    keyalgo->addOption("SLH-DSA-SHAKE-192s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_192s));
-    keyalgo->addOption("SLH-DSA-SHAKE-192f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_192f));
-    keyalgo->addOption("SLH-DSA-SHAKE-256s", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_256s));
-    keyalgo->addOption("SLH-DSA-SHAKE-256f", static_cast<int>(Core::SSLManager::KeyAlgorithm::SLH_DSA_SHAKE_256f));
   }
   keyalgo->setOption(static_cast<int>(Core::SSLManager::getKeyAlgorithm()));
   std::shared_ptr<MenuSelectOptionTextArrow> tlsminver = mso.addTextArrow(y++, x, "tlsminversion", "Minimum TLS version:");

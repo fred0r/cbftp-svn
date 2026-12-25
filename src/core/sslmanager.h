@@ -17,19 +17,8 @@ public:
     EC_prime256v1 = 0,
     SLH_DSA_SHA2_128s = 1,
     ML_DSA_44 = 2,
-    ML_DSA_65 = 3,
-    ML_DSA_87 = 4,
-    SLH_DSA_SHA2_128f = 5,
-    SLH_DSA_SHA2_192s = 6,
-    SLH_DSA_SHA2_192f = 7,
-    SLH_DSA_SHA2_256s = 8,
-    SLH_DSA_SHA2_256f = 9,
-    SLH_DSA_SHAKE_128s = 10,
-    SLH_DSA_SHAKE_128f = 11,
-    SLH_DSA_SHAKE_192s = 12,
-    SLH_DSA_SHAKE_192f = 13,
-    SLH_DSA_SHAKE_256s = 14,
-    SLH_DSA_SHAKE_256f = 15
+    ML_DSA_87 = 3,
+    SLH_DSA_SHA2_256s = 4
   };
   enum class TLSMinVersion { TLS_1_0 = 0, TLS_1_1 = 1, TLS_1_2 = 2, TLS_1_3 = 3 };
 
